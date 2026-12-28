@@ -1,82 +1,63 @@
-# Managing & Importing All Provider `.env` Keys (Zero Idle RAM)
+# Managing & Importing All Provider `.env` Keys
 
-This project is **permanently Telegram-first** (no always-on Web Dashboard, zero open HTTP ports).
+This project is **100% Telegram-first** (no Web Dashboard, no `env-gui` server, zero open HTTP ports).
 
-> **Security rule:** Never paste raw API keys into Telegram chat — messages go through your LLM provider and session transcripts.
+> **Security rule:** Never commit `.env` or share keys publicly. Keep `chmod 600` on `.env` and `~/.hermes/.env`.
 
-## 1. Non-Technical Browser GUI (`npm run env-gui` — `0 MB` Idle RAM)
+## 1. Interactive Setup Wizard (Easiest — Masked Prompts)
 
-For importing a full `.env` file **or** picking a single provider (**Groq**, **Gemini**, **OpenRouter**, **Telegram**, **YouTube OAuth**, **Amazon**, **Bio Repo**) and pasting 1–4 keys at once — **with zero extra firewall port and `0 MB` RAM when closed**:
+```bash
+cd ~/open-video-harness && npm run setup
+```
 
-1. Launch the on-demand browser GUI on your VPS:
-   ```bash
-   cd ~/open-video-harness && npm run env-gui
-   ```
-2. Forward the temporary local port from your computer (no Oracle Cloud rule needed):
-   ```powershell
-   ssh -L 9122:127.0.0.1:9122 opc@<YOUR_VPS_IP>
-   ```
-3. Open the one-time URL printed in the terminal (`http://127.0.0.1:9122/?token=...`).
-4. Use the 3 browser tabs:
-   - **1. Add Provider Keys:** Choose a provider dropdown and paste 1–4 keys.
-   - **2. Import Full `.env`:** Drag & drop a `.env` file, tap to browse, or paste → preview key names only (values never echoed) → click **Import All Keys**.
-   - **3. Status & Export:** Check `repo` / `hermes` status and download a redacted template or full backup.
-5. Click **`Done — Close & Free RAM`** (or leave idle for 10 min) → shuts down cleanly to **`0 MB` RAM**.
+- Asks for each key with **hidden/masked input** (press Enter to keep existing values).
+- Updates **both** `~/open-video-harness/.env` and `~/.hermes/.env` (`chmod 600`).
 
----
+## 2. 1-Click Bulk Import (All Providers At Once)
 
-## Optional CLI (Power Users Only)
+Save your keys to a temporary file (`nano ~/keys.env`), then run:
 
-### 1-Click Bulk Import on VPS
+```bash
+cd ~/open-video-harness && npm run import:env -- ~/keys.env && rm -f ~/keys.env
+```
 
-1. Save your `.env` file on the VPS (e.g. `nano ~/keys.env` → paste → `Ctrl+O`, `Enter`, `Ctrl+X`).
-2. Run **one command**:
-   ```bash
-   cd ~/open-video-harness && npm run import:env -- ~/keys.env && rm -f ~/keys.env
-   ```
-
-What it does automatically:
-- Imports only allowlisted keys into **BOTH** `~/open-video-harness/.env` **and** `~/.hermes/.env` (`chmod 600`).
-- Prints provider key counts (`groq 4/4, gemini 4/4, openrouter 4/4, youtube 3/3, telegram 2/2`).
-- Makes every key immediately visible & editable in **Hermes Dashboard (`http://<VPS_IP>:9119`) → Keys/Env** tab!
-
-## Option B — 1-Click Import From Windows / Mac PC → VPS
+Or from your Windows / Mac PC:
 
 ```powershell
 scp path\to\your.env opc@<YOUR_VPS_IP>:~/keys.env
 ssh opc@<YOUR_VPS_IP> "cd ~/open-video-harness && npm run import:env -- ~/keys.env && rm -f ~/keys.env"
 ```
 
-## Option C — Export Backup or Safe Template
+Prints per-provider counts only (`groq 4/4, gemini 4/4, openrouter 4/4, youtube 3/3, telegram 2/2`) — never prints values!
+
+## 3. Export Backup or Safe Template
 
 ```bash
-# Full private backup (chmod 600 — never commit!)
+# Full private backup (chmod 600 — keep private, never commit!)
 cd ~/open-video-harness && npm run export:env -- ~/ovh-backup.env
 
 # Redacted template (blank values — safe to share)
 cd ~/open-video-harness && npm run export:env -- ~/ovh-template.env --redacted
 ```
 
-## Important: Activating True 4-Key Rotation in Hermes
+## 4. Activating True 4-Key Rotation in Hermes
 
-Hermes stores `GROQ_API_KEY_1..4`, `GEMINI_API_KEY_1..4`, and `OPENROUTER_API_KEY_1..4` as custom vars in **Keys/Env**, **but** Hermes's automatic rotation reads its **native credential pool**. After importing, register each key once in Hermes:
-
-```bash
-hermes auth add groq         # run once per Groq key (4x)
-hermes auth add gemini       # run once per Gemini key (4x)
-hermes auth add openrouter   # run once per OpenRouter key (4x)
-hermes fallback add          # set cross-provider failover chain (Groq -> OpenRouter -> Gemini)
-```
-
-Verify status anytime:
+Hermes reads its **native credential pool** for automatic key rotation & failover:
 
 ```bash
-hermes auth status groq
-hermes auth status gemini
-hermes auth status openrouter
-hermes fallback list
+hermes auth add groq         # run once per Groq key
+hermes auth add gemini       # run once per Gemini key
+hermes auth add openrouter   # run once per OpenRouter key
+hermes fallback add          # cross-provider failover (Groq -> Gemini -> OpenRouter)
+hermes gateway restart
 ```
 
-## Live Override Behavior
+Verify anytime: `hermes auth status groq`, `hermes auth status gemini`, `hermes auth status openrouter`, `hermes fallback list`.
 
-`src/config/env.ts` loads repo `.env` first, then applies non-empty keys from `~/.hermes/.env`, so edits made inside **Hermes Dashboard → Keys/Env** take effect immediately in all 15 `open-video-harness` MCP tools.
+## Supported Keys (Allowlist)
+
+- **YouTube OAuth:** `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`
+- **LLM Pools:** `GROQ_API_KEY_1..4`, `GEMINI_API_KEY_1..4`, `OPENROUTER_API_KEY_1..4`
+- **Telegram:** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (`setup.sh` sets `TELEGRAM_ALLOWED_USERS` & `TELEGRAM_HOME_CHANNEL` automatically)
+- **Affiliate Tags:** `AMAZON_IN_TAG`, `AMAZON_US_TAG`
+- **Bio-Link Repo:** `BIO_REPO_DIR`, `BIO_PRODUCTS_FILE`, `BIO_GIT_REMOTE`, `BIO_GIT_BRANCH`

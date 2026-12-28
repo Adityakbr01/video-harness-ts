@@ -88,7 +88,6 @@ Send any of these messages:
 
 ---
 
-## 6. Security Rule: What NEVER to Send in Telegram
+## 6. Security Rule: API Keys & Secrets
 
-**Never paste raw API keys, OAuth secrets, or passwords into Telegram chat.**  
-Messages go through your LLM provider and are logged in session transcripts. Whenever you need to add or rotate keys, use the on-demand `npm run env-gui` (`0 MB` idle RAM, no open port) — see [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md).
+**Never paste raw API keys, OAuth secrets, or passwords into Telegram chat** (messages go through your LLM provider and session transcripts). Update or import keys via `npm run setup` or `npm run import:env` — see [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md).

@@ -66,14 +66,18 @@ You should get a reply within seconds! See [TELEGRAM_COMMANDS.md](TELEGRAM_COMMA
 
 ---
 
-## Managing / Updating API Keys Later (Never Paste Keys in Telegram!)
+## Managing / Updating API Keys Later
 
-Because Telegram messages are sent to your LLM provider and stored in logs, **never paste raw API keys into Telegram chat**. Use the on-demand local importer (`0 MB` idle RAM, auto-closes, zero open firewall ports):
+Use the masked interactive wizard or 1-click bulk importer (zero web server, zero open port):
 
-1. On VPS: `cd ~/open-video-harness && npm run env-gui`
-2. On your PC: `ssh -L 9122:127.0.0.1:9122 <user>@<YOUR_VPS_IP>`
-3. Open the printed `http://127.0.0.1:9122/?token=...` link → update/drag-drop `.env` → click **Done — Close & Free RAM**.
-4. Restart gateway: `hermes gateway restart`
+```bash
+cd ~/open-video-harness && npm run setup
+# or bulk import:
+cd ~/open-video-harness && npm run import:env -- ~/keys.env && rm -f ~/keys.env
+hermes gateway restart
+```
+
+See [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md) for backup/export and 4-key rotation pooling.
 
 ---
 
@@ -83,7 +87,7 @@ Because Telegram messages are sent to your LLM provider and stored in logs, **ne
 | --- | --- | --- |
 | Bot doesn't reply at all | Gateway stopped or wrong `TELEGRAM_ALLOWED_USERS` | Run `hermes gateway status`; check `cat ~/.hermes/.env \| grep TELEGRAM_` (without sharing the token) |
 | `HTTP 409 Conflict` in logs | Two bots polling the same `TELEGRAM_BOT_TOKEN` | Create a new bot in `@BotFather` (Step 1) or stop the other running bot, then `hermes gateway restart` |
-| `HTTP 401 Unauthorized` in logs | Invalid/revoked bot token | Verify token from `@BotFather` and update via `npm run env-gui` |
+| `HTTP 401 Unauthorized` in logs | Invalid/revoked bot token | Verify token from `@BotFather` and update via `npm run setup` |
 | `HTTP 402` or stalled reply | Out of OpenRouter credits or slow model | Switch to `gemini-3.1-flash-lite` or `groq` (`hermes config set model.default gemini-3.1-flash-lite`) + `hermes fallback add` |
 | MP4 upload rejected as outside `allowedDirs` | Missing Hermes cache path | Ensure `~/.hermes/cache/videos` and `~/.hermes/cache/documents` are in `project.config.json` → `media.allowedDirs` |
 | View live logs | Debugging | `tail -n 50 ~/.hermes/logs/gateway.log` |

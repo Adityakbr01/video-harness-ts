@@ -133,4 +133,4 @@ See [../hermes/cron.examples.md](../hermes/cron.examples.md) for exact verified
 See dedicated guides:
 - **Fresh VPS 1-command Telegram setup (zero web ports):** [FRESH_VPS_TELEGRAM_SETUP.md](FRESH_VPS_TELEGRAM_SETUP.md)
 - **All Telegram commands, prompts, MP4 upload & cron:** [TELEGRAM_COMMANDS.md](TELEGRAM_COMMANDS.md)
-- **Adding/rotating API keys safely (`npm run env-gui`, `0 MB` idle RAM):** [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md)
+- **Adding/rotating API keys safely (`npm run setup`, `npm run import:env`):** [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md)

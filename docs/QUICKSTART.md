@@ -63,12 +63,12 @@ Validate any time with:
 npm run doctor
 ```
 
-## 3. Configure secrets (Browser GUI Recommended)
+## 3. Configure secrets
 
-Prefer the browser over editing files manually — see [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md):
-- **Single keys / edits:** Open **Hermes Dashboard** (`http://<VPS_IP>:9119`) → **Keys/Env** tab.
-- **Bulk `.env` drag & drop or multi-key provider picker:** Run `npm run env-gui` (zero extra firewall port, auto-closes to `0 MB` idle RAM).
-- **Power-user CLI fallback:** `cp .env.example .env` or `npm run import:env -- ~/keys.env`.
+See [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md):
+- **Interactive masked wizard:** `npm run setup`
+- **1-click bulk import:** `npm run import:env -- ~/keys.env`
+- **Manual:** `cp .env.example .env`
 
 Fill in `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`,
 and `BIO_REPO_DIR` (absolute path to a local checkout of your bio-link repo).
