@@ -44,7 +44,7 @@ flowchart LR
 | `reconcile_operation` | Explicit operator resolution of ambiguous/failed records | no |
 | `get_critic_eligibility` | Deterministic 5d/10d/30d critic safety guard + cooldown | no |
 
-## Quickstart
+## 1-Command Setup & Official Hermes Web Dashboard
 
 Requires **Node.js 22+** (**Node.js 24 LTS** recommended; Node 20 is EOL Apr 2026).
 
@@ -52,14 +52,30 @@ Requires **Node.js 22+** (**Node.js 24 LTS** recommended; Node 20 is EOL Apr 202
 git clone <your-fork-url> open-video-harness
 cd open-video-harness
 chmod +x setup.sh
-./setup.sh
+./setup.sh --with-hermes --start-dashboard
 ```
 
-Then configure:
+`./setup.sh` runs everything end-to-end in one command:
+1. Installs missing system deps (`git`, `curl`, `ffmpeg`/`ffprobe`, `jq`, Node 24 LTS).
+2. Builds, typechecks, and runs the full test suite + MCP smoke test.
+3. Detects/installs official **Hermes Agent** (`--with-hermes`).
+4. Runs the interactive wizard (`npm run setup`) to configure `project.config.json`, masked API keys in `.env` (`chmod 600`), and optional Basic Auth for **Hermes's built-in Web Dashboard**.
+5. Automatically backs up and merges `mcp_servers.open_video_harness` into `~/.hermes/config.yaml`, links the `shorts-affiliate` skill, and runs `hermes mcp test open_video_harness`.
+6. Uses Hermes's **official built-in Web Dashboard** (`hermes dashboard`, port `9119`) — zero duplicate GUI server!
+
+> **VPS IP Access (verified on Hermes Agent v0.20.0):** Hermes enforces auth on
+> non-loopback binds (`--host 0.0.0.0`). Either configure Basic Auth during
+> `npm run setup` (`HERMES_DASHBOARD_BASIC_AUTH_*` in `~/.hermes/.env`), run
+> `hermes dashboard register` for Nous Portal OAuth, or use an SSH tunnel:
+> `ssh -L 9119:127.0.0.1:9119 <user>@<YOUR_VPS_IP>`.
+
+Individual commands:
 
 ```bash
-# Edit project.config.json (channel, categories, stores, media.allowedDirs, CTA)
-# Edit .env (YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN, BIO_REPO_DIR)
+npm run setup                                            # Re-run interactive wizard
+hermes dashboard --port 9119                             # Local built-in Web GUI
+hermes dashboard --host 0.0.0.0 --port 9119 --no-open    # VPS IP Web GUI (auth required)
+hermes dashboard --status                                # Check status / --stop to stop
 npm run doctor
 npm test
 npm run verify:mcp

@@ -8,6 +8,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.js",
+    "setup": "node dist/cli/setup-wizard.js",
     "mcp": "node dist/mcp/server.js",
     "doctor": "node dist/cli/doctor.js",
     "import:legacy": "node dist/cli/import-legacy.js",
