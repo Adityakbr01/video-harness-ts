@@ -110,11 +110,8 @@ else
 fi
 
 echo "==> Typechecking & building dist/"
-# Low-RAM VPS (e.g. 1 GB + swap): googleapis types need >480 MB default V8 heap during tsc.
-export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1024}"
 npm run typecheck
 npm run build
-unset NODE_OPTIONS
 node --check dist/mcp/server.js
 node --check dist/cli/doctor.js
 node --check dist/cli/import-legacy.js

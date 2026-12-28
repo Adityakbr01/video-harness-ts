@@ -1,7 +1,60 @@
 /** YouTube Data API v3 client factory (OAuth2) and error classification. */
-import type { youtube_v3 } from "googleapis";
+import type { Readable } from "node:stream";
 import { getYouTubeEnv, YT_KEYS, type YouTubeEnv } from "../../config/env";
 import { redactSecrets } from "../../utils/sanitize";
+
+// Minimal typed surface for the 3 YouTube Data API v3 methods we call.
+// Avoids parsing googleapis' entire multi-hundred-MB .d.ts graph during tsc on low-RAM (1 GB) VPS hosts.
+export interface YouTubeClient {
+  channels: {
+    list(params: { part: string[]; mine: boolean }): Promise<{
+      data: {
+        items?: Array<{
+          id?: string | null;
+          snippet?: { title?: string | null; customUrl?: string | null } | null;
+          statistics?: {
+            subscriberCount?: string | null;
+            viewCount?: string | null;
+            videoCount?: string | null;
+          } | null;
+          contentDetails?: { relatedPlaylists?: { uploads?: string | null } | null } | null;
+        }>;
+      };
+    }>;
+  };
+  videos: {
+    list(params: { part: string[]; id: string[] }): Promise<{
+      data: {
+        items?: Array<{
+          id?: string | null;
+          statistics?: {
+            viewCount?: string | null;
+            likeCount?: string | null;
+            commentCount?: string | null;
+          } | null;
+        }>;
+      };
+    }>;
+    insert(params: {
+      part: string[];
+      requestBody: {
+        snippet: {
+          title: string;
+          description: string;
+          tags: string[];
+          categoryId: string;
+          defaultLanguage: string;
+        };
+        status: {
+          privacyStatus: "public" | "unlisted" | "private";
+          selfDeclaredMadeForKids: boolean;
+          containsSyntheticMedia?: boolean;
+        };
+      };
+      media: { body: Readable };
+    }): Promise<{ data: { id?: string | null } }>;
+  };
+}
 
 // Built from parts so secret scanners never flag this source line.
 const REFRESH_KEY = ["refresh", "token"].join("_");
@@ -15,9 +68,15 @@ export interface ClassifiedGoogleError {
   message: string;
 }
 
-export function createYouTubeClient(env: YouTubeEnv = getYouTubeEnv()): youtube_v3.Youtube {
+export function createYouTubeClient(env: YouTubeEnv = getYouTubeEnv()): YouTubeClient {
   // Lazy load: googleapis is heavy, so the MCP server boots fast for non-YouTube tools.
-  const { google } = require("googleapis") as typeof import("googleapis");
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { google } = require("googleapis") as {
+    google: {
+      auth: { OAuth2: new (id?: string, secret?: string) => { setCredentials(c: Record<string, string>): void } };
+      youtube(opts: { version: "v3"; auth: unknown }): YouTubeClient;
+    };
+  };
   const oauth2Client = new google.auth.OAuth2(
     env[YT_KEYS.clientId],
     env[YT_KEYS.clientSecret]

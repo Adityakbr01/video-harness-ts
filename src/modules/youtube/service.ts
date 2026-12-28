@@ -3,7 +3,6 @@
  * All config comes from project.config.json; all credentials from .env.
  */
 import fs from "node:fs";
-import type { youtube_v3 } from "googleapis";
 import { loadProjectConfig, type ProjectConfig } from "../../config/project";
 import {
   findVideoById,
@@ -12,7 +11,12 @@ import {
   upsertVideo,
   type VideoRecord,
 } from "../storage/videos";
-import { classifyGoogleError, createYouTubeClient, describeGoogleError } from "./client";
+import {
+  classifyGoogleError,
+  createYouTubeClient,
+  describeGoogleError,
+  type YouTubeClient,
+} from "./client";
 import {
   buildVideoDescription,
   buildVideoTitle,
@@ -52,7 +56,7 @@ export interface UploadShortResult {
 }
 
 export interface YouTubeServiceDeps {
-  clientFactory?: () => youtube_v3.Youtube;
+  clientFactory?: () => YouTubeClient;
   loadConfig?: () => ProjectConfig;
   videosFile?: string;
   enforceAllowedDirs?: boolean;
@@ -180,11 +184,6 @@ export async function uploadShort(
   let videoId: string | undefined;
   const mediaStream = fs.createReadStream(media.filePath);
   try {
-    const statusBody: Record<string, unknown> = {
-      privacyStatus,
-      selfDeclaredMadeForKids: false,
-      ...(containsSyntheticMedia ? { containsSyntheticMedia: true } : {}),
-    };
     const res = await youtube.videos.insert({
       part: ["snippet", "status"],
       requestBody: {
@@ -195,7 +194,11 @@ export async function uploadShort(
           categoryId: config.defaults.youtubeCategoryId,
           defaultLanguage: config.defaults.language,
         },
-        status: statusBody as youtube_v3.Schema$VideoStatus,
+        status: {
+          privacyStatus,
+          selfDeclaredMadeForKids: false,
+          ...(containsSyntheticMedia ? { containsSyntheticMedia: true } : {}),
+        },
       },
       media: {
         body: mediaStream,
