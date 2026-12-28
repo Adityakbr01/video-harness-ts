@@ -551,8 +551,25 @@ async function main(): Promise<void> {
           rl.pause();
           const typedToken = await askSecret("TELEGRAM_BOT_TOKEN", Boolean(savedToken));
           rl.resume();
-          const botToken = typedToken || savedToken;
-          const chatId = await ask(rl, "TELEGRAM_CHAT_ID", savedChat);
+          let botToken = typedToken || savedToken;
+          if (typedToken && savedToken && typedToken !== savedToken) {
+            const okOverwrite =
+              (await ask(rl, "WARNING: TELEGRAM_BOT_TOKEN is already set. Overwrite it? (y/N)", "n")).toLowerCase() === "y";
+            if (!okOverwrite) {
+              console.log("Kept existing TELEGRAM_BOT_TOKEN.");
+              botToken = savedToken;
+            }
+          }
+          const typedChat = await ask(rl, "TELEGRAM_CHAT_ID", savedChat);
+          let chatId = typedChat;
+          if (savedChat && typedChat !== savedChat) {
+            const okChat =
+              (await ask(rl, "WARNING: TELEGRAM_CHAT_ID is already set. Overwrite it? (y/N)", "n")).toLowerCase() === "y";
+            if (!okChat) {
+              console.log("Kept existing TELEGRAM_CHAT_ID.");
+              chatId = savedChat;
+            }
+          }
 
           console.log("Verifying Telegram token, polling conflicts & sending test ping...");
           const tg = await verifyTelegramSetup({ botToken, chatId });
