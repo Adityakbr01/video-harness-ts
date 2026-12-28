@@ -1,24 +1,49 @@
 {
+  "schemaVersion": 1,
   "channel": {
     "name": "Your Channel Name",
     "handle": "@yourhandle",
     "niche": "budget home, style and everyday finds",
+    "region": "IN",
+    "locale": "en-IN",
+    "timezone": "UTC",
+    "currency": "INR",
     "bioUrl": "https://your-bio-page.example.com",
-    "bioCtaTemplate": "Full link is in my channel bio — look for {{id}}",
+    "shortCodePrefix": "V",
+    "bioCtaTemplate": "Full link is in my channel bio — look for #{{id}}",
     "disclosure": "Affiliate links may earn a small commission at no extra cost to you."
   },
   "defaults": {
     "tags": ["shorts", "finds", "deals"],
     "language": "en",
     "youtubeCategoryId": "22",
-    "privacyStatus": "public",
-    "includeAffiliateLinkInDescription": true
+    "privacyStatus": "private",
+    "includeAffiliateLinkInDescription": false,
+    "containsSyntheticMedia": false,
+    "dedupWindow": 25,
+    "avoidLastCategory": true
+  },
+  "policy": {
+    "requireExplicitPublicApproval": true
+  },
+  "media": {
+    "allowedDirs": [],
+    "maxFileSizeMb": 256,
+    "maxDurationSeconds": 180,
+    "allowedExtensions": [".mp4", ".mov", ".m4v", ".webm", ".mkv"]
+  },
+  "critic": {
+    "windowsDays": [5, 10, 30],
+    "minUploadedVideos": 5,
+    "minSyncedVideos": 3,
+    "cooldownHours": 120
   },
   "categories": [
     {
       "id": "fashion",
       "label": "Fashion & Accessories",
       "weight": 4,
+      "enabled": true,
       "stores": ["myntra", "flipkart"],
       "querySuffix": "under 999"
     },
@@ -26,6 +51,7 @@
       "id": "footwear",
       "label": "Footwear & Streetwear",
       "weight": 3,
+      "enabled": true,
       "stores": ["myntra", "flipkart"],
       "querySuffix": "under 1499"
     },
@@ -33,6 +59,7 @@
       "id": "home",
       "label": "Home Decor & Lighting",
       "weight": 3,
+      "enabled": true,
       "stores": ["flipkart", "amazon"],
       "querySuffix": "aesthetic"
     },
@@ -40,6 +67,7 @@
       "id": "desk",
       "label": "Desk Setup & Organizers",
       "weight": 2,
+      "enabled": true,
       "stores": ["flipkart", "amazon"],
       "querySuffix": "organizer"
     },
@@ -47,6 +75,7 @@
       "id": "gadgets",
       "label": "Compact Everyday Gadgets",
       "weight": 1,
+      "enabled": true,
       "stores": ["flipkart", "amazon"],
       "avoidTerms": ["smartphone", "iphone", "phone"],
       "querySuffix": "gadget"
@@ -55,15 +84,21 @@
   "stores": {
     "myntra": {
       "label": "Myntra",
-      "urlTemplate": "https://www.myntra.com/{{slug}}?rawQuery={{query}}"
+      "urlTemplate": "https://www.myntra.com/{{slug}}?rawQuery={{query}}",
+      "linkKind": "search",
+      "requireHttps": true
     },
     "flipkart": {
       "label": "Flipkart",
-      "urlTemplate": "https://www.flipkart.com/search?q={{query}}"
+      "urlTemplate": "https://www.flipkart.com/search?q={{query}}",
+      "linkKind": "search",
+      "requireHttps": true
     },
     "amazon": {
       "label": "Amazon",
-      "urlTemplate": "https://www.amazon.in/s?k={{query}}"
+      "urlTemplate": "https://www.amazon.in/s?k={{query}}",
+      "linkKind": "search",
+      "requireHttps": true
     }
   }
 }

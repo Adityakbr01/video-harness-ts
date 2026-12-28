@@ -7,8 +7,8 @@ scheduling, Telegram and memory.
 
 ## 0. Requirements
 
-- Node.js 20+ (`node --version`)
-- Git, and `ffmpeg` if you render clips locally
+- Node.js 22+ (**Node.js 24 LTS** recommended; Node 20 reached EOL Apr 2026)
+- Git, `jq`, and `ffmpeg`/`ffprobe` (for local media validation/rendering)
 - A Hermes Agent install (`hermes --version`)
 - A Google Cloud project with YouTube Data API v3 enabled (for uploads)
 - Optional: a git repo for your static bio-link page (GitHub Pages etc.)
@@ -107,6 +107,7 @@ should render `products.json` (fields: `id`, `code`, `title`, `category`,
 
 ```bash
 hermes mcp add open_video_harness --command node \
+  --env "OPEN_VIDEO_HARNESS_ROOT=$(pwd)" \
   --args "$(pwd)/dist/mcp/server.js"
 hermes mcp test open_video_harness
 ```

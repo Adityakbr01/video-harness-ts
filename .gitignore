@@ -13,11 +13,20 @@ dist/
 *.mp4
 *.mkv
 *.mov
+*.m4v
+*.webm
 *.log
 *.bak
 *.bak*
 tmp/
+media/
 
-# Atomic-write temp files and OS noise
+# Runtime state, locks, atomic-write temp files, and OS noise
 data/*.tmp
+data/.*.tmp
+data/*.lock
+data/.*.lock
+data/*.bak
+data/state.json
+data/videos.json
 .DS_Store

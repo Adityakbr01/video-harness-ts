@@ -7,8 +7,10 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.js",
     "mcp": "node dist/mcp/server.js",
     "doctor": "node dist/cli/doctor.js",
+    "import:legacy": "node dist/cli/import-legacy.js",
     "verify:mcp": "node scripts/verify-mcp.js"
   },
   "dependencies": {
@@ -22,7 +24,7 @@
     "typescript": "^5.7.2"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "files": [
     "dist",

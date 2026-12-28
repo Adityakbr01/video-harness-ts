@@ -27,6 +27,7 @@ Always launch the compiled file with `node`. Do not use `ts-node` or `tsx`.
 ```bash
 hermes mcp add open_video_harness \
   --command node \
+  --env "OPEN_VIDEO_HARNESS_ROOT=/abs/path/to/open-video-harness" \
   --args /abs/path/to/open-video-harness/dist/mcp/server.js
 hermes mcp test open_video_harness
 ```
@@ -77,31 +78,47 @@ cp -r hermes/skills/shorts-affiliate ~/.hermes/skills/
 Copy `hermes/SOUL.md.example` into your Hermes agent's `SOUL.md` (or its persona
 file) and fill in the placeholders. Do not copy secrets into `SOUL.md`.
 
-## 5. Tools exposed
+## 5. Tools exposed (15)
 
 | Tool | Purpose | Needs `.env` |
 | --- | --- | --- |
-| `get_next_category` | Weighted category + store pick, recent 25 names, sample URL | no |
+| `get_project_status` | Sanitized config summary, counts, capability flags | no |
+| `get_next_category` | Weighted enabled category + store pick, recent dedup list | no |
 | `get_recent_videos` | List records from `data/videos.json` | no |
-| `record_idea` | Persist a product idea, build store URL, 25-video dedup | no |
-| `upload_short` | Upload `.mp4` to YouTube Shorts, update record | YouTube OAuth |
-| `sync_youtube_stats` | Refresh views/likes/comments per uploaded record | YouTube OAuth |
+| `check_duplicate` | Deterministic duplicate check (name, slug, overlap, `productId`, URL) | no |
+| `build_affiliate_url` | Render store template with strict URL/placeholder checks | optional tag |
+| `record_idea` | Persist a product idea atomically + monotonic short code | no |
+| `get_video` | Fetch one record by short code | no |
+| `validate_media` | Path/symlink boundary check, streamed SHA-256, `ffprobe` probe | no |
+| `upload_short` | Upload to YouTube Shorts with approval gate & unknown-outcome guard | YouTube OAuth |
+| `sync_youtube_stats` | Refresh views/likes/comments; tracks `statsUnavailable` | YouTube OAuth |
 | `get_channel_stats` | Channel subscribers/views/video count | YouTube OAuth |
-| `sync_bio_page` | Upsert `products.json` in bio repo, commit, push | `BIO_REPO_DIR` |
+| `sync_bio_page` | Conflict-safe `products.json` upsert, commit, push, `bio_pending` | `BIO_REPO_DIR` |
+| `get_pending_operations` | List in-progress, unknown, `bio_pending`, failed records | no |
+| `reconcile_operation` | Explicitly resolve ambiguous/failed records | no |
+| `get_critic_eligibility` | Deterministic 5d/10d/30d critic guard + cooldown | no |
 
-All tools validate input with `zod` and return a JSON payload in the text
-content on success. On failure they return `isError: true` with an actionable
-`Error: ...` message (no stack traces, no secret values).
+### Telegram media cache paths
 
-## 6. Scheduling example (owned by Hermes, not this repo)
+Inbound Telegram videos and documents are cached by Hermes under
+`~/.hermes/cache/videos` and `~/.hermes/cache/documents`. Add the absolute path
+to `media.allowedDirs` in `project.config.json` before calling `validate_media`
+or `upload_short`.
 
-Hermes cron jobs can call the tools on a schedule, e.g.:
+### Credential pooling & fallback
 
-- 09:00 daily — `get_next_category` → generate idea → `record_idea`
-- after rendering — `upload_short` → `sync_bio_page`
-- 22:00 daily — `sync_youtube_stats` → `get_channel_stats`
+Configure key rotation and cross-provider failover natively inside Hermes:
 
-Keep the scheduling in Hermes; this repo stays a pure stdio MCP server.
+```bash
+hermes auth add openrouter
+hermes auth add groq
+hermes fallback add
+```
+
+## 6. Scheduling (owned by Hermes, not this repo)
+
+See [../hermes/cron.examples.md](../hermes/cron.examples.md) for exact verified
+`hermes cron create` commands (`--name`, `--skill`, `--workdir`, `--deliver`).
 
 ## 7. Safety
 

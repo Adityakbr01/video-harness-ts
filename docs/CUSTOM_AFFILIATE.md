@@ -22,6 +22,12 @@ Supported placeholders:
 | `{{query}}` | URL-encoded search query (defaults to product name) | `minimal%20ceramic%20lamp` |
 | `{{slug}}` | URL-safe, lowercase hyphenated product name | `minimal-ceramic-lamp` |
 | `{{product}}` | URL-encoded product name | `minimal%20ceramic%20lamp` |
+| `{{product_id}}` | URL-encoded exact product ID (when supplied) | `SKU%20123` |
+| `{{affiliate_tag}}` | URL-encoded tag from `store.affiliateTagEnv` | `yourtag-21` |
+
+Unresolved `{{...}}` placeholders, embedded credentials, non-HTTPS URLs (when
+`requireHttps: true`, the default), and hosts outside `allowedDomains` (when set)
+are rejected loudly.
 
 Examples:
 

@@ -3,22 +3,24 @@
  * All config comes from project.config.json; all credentials from .env.
  */
 import fs from "node:fs";
-import path from "node:path";
+import type { youtube_v3 } from "googleapis";
 import { loadProjectConfig, type ProjectConfig } from "../../config/project";
 import {
   findVideoById,
   loadVideos,
-  saveVideos,
+  mutateVideos,
   upsertVideo,
   type VideoRecord,
 } from "../storage/videos";
-import { createYouTubeClient, describeGoogleError } from "./client";
+import { classifyGoogleError, createYouTubeClient, describeGoogleError } from "./client";
 import {
   buildVideoDescription,
   buildVideoTitle,
   dedupeTags,
   renderBioCta,
 } from "./format";
+import { validateMediaFile } from "./media";
+import { HarnessError } from "../../utils/errors";
 import { sanitizeText } from "../../utils/sanitize";
 import { normalizeAffiliateLink } from "../affiliate/urlBuilder";
 
@@ -29,6 +31,8 @@ export interface UploadShortInput {
   tags?: string[];
   recordId?: string;
   privacyStatus?: "public" | "unlisted" | "private";
+  confirmPublicUpload?: boolean;
+  containsSyntheticMedia?: boolean;
   affiliateLink?: string;
   /** Code shown in the bio CTA when no recordId is supplied. */
   bioCode?: string;
@@ -41,58 +45,90 @@ export interface UploadShortResult {
   description: string;
   tags: string[];
   privacyStatus: string;
+  containsSyntheticMedia: boolean;
+  mediaSha256: string;
   recordId?: string;
+  warnings: string[];
 }
 
-function assertVideoFile(filePath: string): string {
-  const resolved = path.resolve(filePath);
-  if (!fs.existsSync(resolved)) {
-    throw new Error(
-      `Video file not found: ${resolved}. Render your 9:16 clip first and pass its absolute path.`
-    );
-  }
-  const stat = fs.statSync(resolved);
-  if (!stat.isFile() || stat.size === 0) {
-    throw new Error(`Video path is not a non-empty file: ${resolved}`);
-  }
-  const allowed = new Set([".mp4", ".mov", ".m4v", ".webm", ".mkv"]);
-  if (!allowed.has(path.extname(resolved).toLowerCase())) {
-    throw new Error(
-      `Unsupported video extension "${path.extname(resolved)}". Use one of: ${[...allowed].join(", ")}`
-    );
-  }
-  return resolved;
+export interface YouTubeServiceDeps {
+  clientFactory?: () => youtube_v3.Youtube;
+  loadConfig?: () => ProjectConfig;
+  videosFile?: string;
+  enforceAllowedDirs?: boolean;
 }
 
-export async function uploadShort(input: UploadShortInput): Promise<UploadShortResult> {
-  const config: ProjectConfig = loadProjectConfig();
-  const filePath = assertVideoFile(input.filePath);
-  const videos = loadVideos();
+export async function uploadShort(
+  input: UploadShortInput,
+  deps: YouTubeServiceDeps = {}
+): Promise<UploadShortResult> {
+  const config: ProjectConfig = (deps.loadConfig ?? loadProjectConfig)();
+  const videos = loadVideos(deps.videosFile);
 
   let record: VideoRecord | undefined;
   if (input.recordId) {
     record = findVideoById(videos, input.recordId);
     if (!record) {
-      throw new Error(
+      throw new HarnessError(
+        "NOT_FOUND",
         `No record with id "${input.recordId}". Call get_recent_videos or record_idea first.`
       );
     }
     if (record.youtubeId) {
-      throw new Error(
+      throw new HarnessError(
+        "INVALID_TRANSITION",
         `Record ${record.id} is already uploaded (${record.youtubeUrl ?? record.youtubeId}). ` +
           `Create a new idea instead of uploading twice.`
       );
     }
+    if (record.status === "upload_outcome_unknown" || record.status === "upload_in_progress") {
+      throw new HarnessError(
+        "UPLOAD_OUTCOME_UNKNOWN",
+        `Record ${record.id} has status "${record.status}". Check YouTube Studio first and use ` +
+          `reconcile_operation before retrying to avoid duplicate uploads.`
+      );
+    }
+  }
+
+  const privacyStatus = input.privacyStatus ?? config.defaults.privacyStatus;
+  if (
+    privacyStatus === "public" &&
+    config.policy.requireExplicitPublicApproval &&
+    !input.confirmPublicUpload
+  ) {
+    throw new HarnessError(
+      "APPROVAL_REQUIRED",
+      `Public upload blocked by policy.requireExplicitPublicApproval. ` +
+        `Ask the operator for explicit confirmation and retry with confirmPublicUpload=true, ` +
+        `or upload as privacyStatus="private" / "unlisted".`
+    );
+  }
+
+  const media = await validateMediaFile(input.filePath, config, {
+    existingVideos: videos,
+    enforceAllowedDirs: deps.enforceAllowedDirs,
+  });
+
+  if (media.duplicateOfRecordId) {
+    throw new HarnessError(
+      "DUPLICATE_PRODUCT",
+      `Identical media file (SHA-256) was already uploaded for record ${media.duplicateOfRecordId}.`
+    );
   }
 
   const code = record?.id ?? (sanitizeText(input.bioCode ?? "") || "BIO");
   const rawTitle = sanitizeText(input.title ?? record?.productName ?? "");
   if (!rawTitle) {
-    throw new Error("A non-empty title is required (or pass a recordId whose productName can be used).");
+    throw new HarnessError(
+      "CONFIG_INVALID",
+      "A non-empty title is required (or pass a recordId whose productName can be used)."
+    );
   }
   const title = buildVideoTitle(rawTitle);
+  const store = record ? config.stores[record.storeId] : undefined;
   const link = normalizeAffiliateLink(
-    input.affiliateLink ?? record?.affiliateLink ?? record?.productUrl
+    input.affiliateLink ?? record?.affiliateLink ?? record?.productUrl,
+    { requireHttps: store?.requireHttps ?? true, allowedDomains: store?.allowedDomains }
   );
 
   const description = buildVideoDescription({
@@ -109,11 +145,46 @@ export async function uploadShort(input: UploadShortInput): Promise<UploadShortR
     ...(record ? [record.categoryLabel, record.productName] : []),
   ]);
 
-  const privacyStatus = input.privacyStatus ?? config.defaults.privacyStatus;
-  const youtube = createYouTubeClient();
+  const containsSyntheticMedia =
+    input.containsSyntheticMedia ?? config.defaults.containsSyntheticMedia;
+
+  const youtube = (deps.clientFactory ?? createYouTubeClient)();
+
+  // Persist upload intent BEFORE calling external API so crash/timeout is detectable.
+  if (record) {
+    const startAt = new Date().toISOString();
+    mutateVideos(
+      (curr) => {
+        const latest = findVideoById(curr, record!.id) ?? record!;
+        const inProgress: VideoRecord = {
+          ...latest,
+          status: "upload_in_progress",
+          uploadStartedAt: startAt,
+          updatedAt: startAt,
+          mediaSha256: media.sha256,
+          mediaSizeBytes: media.sizeBytes,
+          ...(media.durationSec !== undefined ? { mediaDurationSec: media.durationSec } : {}),
+          title,
+          description,
+          tags,
+          privacyStatus,
+          lastError: undefined,
+          lastErrorCode: undefined,
+        };
+        return { videos: upsertVideo(curr, inProgress), result: undefined };
+      },
+      deps.videosFile
+    );
+  }
 
   let videoId: string | undefined;
+  const mediaStream = fs.createReadStream(media.filePath);
   try {
+    const statusBody: Record<string, unknown> = {
+      privacyStatus,
+      selfDeclaredMadeForKids: false,
+      ...(containsSyntheticMedia ? { containsSyntheticMedia: true } : {}),
+    };
     const res = await youtube.videos.insert({
       part: ["snippet", "status"],
       requestBody: {
@@ -124,39 +195,100 @@ export async function uploadShort(input: UploadShortInput): Promise<UploadShortR
           categoryId: config.defaults.youtubeCategoryId,
           defaultLanguage: config.defaults.language,
         },
-        status: {
-          privacyStatus,
-          selfDeclaredMadeForKids: false,
-        },
+        status: statusBody as youtube_v3.Schema$VideoStatus,
       },
       media: {
-        body: fs.createReadStream(filePath),
+        body: mediaStream,
       },
     });
     videoId = res.data.id ?? undefined;
   } catch (err) {
-    throw new Error(describeGoogleError(err));
+    const classified = classifyGoogleError(err);
+    const isAmbiguous = classified.kind === "ambiguous_network";
+    if (record) {
+      const failAt = new Date().toISOString();
+      mutateVideos(
+        (curr) => {
+          const latest = findVideoById(curr, record!.id) ?? record!;
+          const updated: VideoRecord = {
+            ...latest,
+            status: isAmbiguous ? "upload_outcome_unknown" : "failed",
+            updatedAt: failAt,
+            lastError: classified.message,
+            lastErrorCode: isAmbiguous ? "UPLOAD_OUTCOME_UNKNOWN" : "EXTERNAL_API_ERROR",
+          };
+          return { videos: upsertVideo(curr, updated), result: undefined };
+        },
+        deps.videosFile
+      );
+    }
+    throw new HarnessError(
+      isAmbiguous ? "UPLOAD_OUTCOME_UNKNOWN" : "EXTERNAL_API_ERROR",
+      isAmbiguous
+        ? `${classified.message}\nUpload outcome is UNKNOWN — check YouTube Studio before retrying and run reconcile_operation.`
+        : classified.message
+    );
+  } finally {
+    if (!mediaStream.destroyed) {
+      mediaStream.on("error", () => {});
+      mediaStream.destroy();
+    }
   }
+
   if (!videoId) {
-    throw new Error("YouTube did not return a video id. Check the uploaded file and retry.");
+    if (record) {
+      const failAt = new Date().toISOString();
+      mutateVideos(
+        (curr) => {
+          const latest = findVideoById(curr, record!.id) ?? record!;
+          return {
+            videos: upsertVideo(curr, {
+              ...latest,
+              status: "upload_outcome_unknown",
+              updatedAt: failAt,
+              lastError: "YouTube did not return a video id.",
+              lastErrorCode: "UPLOAD_OUTCOME_UNKNOWN",
+            }),
+            result: undefined,
+          };
+        },
+        deps.videosFile
+      );
+    }
+    throw new HarnessError(
+      "UPLOAD_OUTCOME_UNKNOWN",
+      "YouTube did not return a video id. Check YouTube Studio before retrying."
+    );
   }
 
   const youtubeUrl = `https://www.youtube.com/shorts/${videoId}`;
   const now = new Date().toISOString();
 
   if (record) {
-    const updated: VideoRecord = {
-      ...record,
-      status: "uploaded",
-      youtubeId: videoId,
-      youtubeUrl,
-      title,
-      description,
-      tags,
-      uploadedAt: now,
-      updatedAt: now,
-    };
-    saveVideos(upsertVideo(videos, updated));
+    mutateVideos(
+      (curr) => {
+        const latest = findVideoById(curr, record!.id) ?? record!;
+        const updated: VideoRecord = {
+          ...latest,
+          status: "uploaded",
+          youtubeId: videoId,
+          youtubeUrl,
+          title,
+          description,
+          tags,
+          privacyStatus,
+          mediaSha256: media.sha256,
+          mediaSizeBytes: media.sizeBytes,
+          ...(media.durationSec !== undefined ? { mediaDurationSec: media.durationSec } : {}),
+          uploadedAt: now,
+          updatedAt: now,
+          lastError: undefined,
+          lastErrorCode: undefined,
+        };
+        return { videos: upsertVideo(curr, updated), result: undefined };
+      },
+      deps.videosFile
+    );
   }
 
   return {
@@ -166,7 +298,10 @@ export async function uploadShort(input: UploadShortInput): Promise<UploadShortR
     description,
     tags,
     privacyStatus,
+    containsSyntheticMedia,
+    mediaSha256: media.sha256,
     ...(record ? { recordId: record.id } : {}),
+    warnings: media.warnings,
   };
 }
 
@@ -180,9 +315,9 @@ export interface ChannelStats {
   uploadsPlaylistId?: string;
 }
 
-export async function getChannelStats(): Promise<ChannelStats> {
-  const config = loadProjectConfig();
-  const youtube = createYouTubeClient();
+export async function getChannelStats(deps: YouTubeServiceDeps = {}): Promise<ChannelStats> {
+  const config = (deps.loadConfig ?? loadProjectConfig)();
+  const youtube = (deps.clientFactory ?? createYouTubeClient)();
   try {
     const res = await youtube.channels.list({
       part: ["snippet", "statistics", "contentDetails"],
@@ -190,7 +325,8 @@ export async function getChannelStats(): Promise<ChannelStats> {
     });
     const ch = res.data.items?.[0];
     if (!ch) {
-      throw new Error(
+      throw new HarnessError(
+        "EXTERNAL_API_ERROR",
         "No YouTube channel found for the authorized account. Make sure the Google account has a channel."
       );
     }
@@ -204,7 +340,8 @@ export async function getChannelStats(): Promise<ChannelStats> {
       uploadsPlaylistId: ch.contentDetails?.relatedPlaylists?.uploads ?? undefined,
     };
   } catch (err) {
-    throw new Error(describeGoogleError(err));
+    if (err instanceof HarnessError) throw err;
+    throw new HarnessError("EXTERNAL_API_ERROR", describeGoogleError(err));
   }
 }
 
@@ -215,13 +352,18 @@ export interface SyncStatsResult {
   videos: Array<{ id: string; youtubeId: string; views: number; likes: number; comments: number }>;
 }
 
-export async function syncYoutubeStats(recordIds?: string[]): Promise<SyncStatsResult> {
-  const videos = loadVideos();
+const SYNCABLE_STATUSES = new Set(["uploaded", "bio_pending", "published"]);
+
+export async function syncYoutubeStats(
+  recordIds?: string[],
+  deps: YouTubeServiceDeps = {}
+): Promise<SyncStatsResult> {
+  const videos = loadVideos(deps.videosFile);
   const targetIds = recordIds?.map((id) => id.trim().toUpperCase());
   const targets = videos.filter(
     (v) =>
       v.youtubeId &&
-      v.status === "uploaded" &&
+      SYNCABLE_STATUSES.has(v.status) &&
       (!targetIds?.length || targetIds.includes(v.id.toUpperCase()))
   );
 
@@ -230,13 +372,13 @@ export async function syncYoutubeStats(recordIds?: string[]): Promise<SyncStatsR
       synced: 0,
       notFound: [],
       videos: [],
-      ...(targets.length === 0 && recordIds?.length
-        ? { note: "None of the requested record ids are uploaded videos with a youtubeId." }
-        : { note: "No uploaded videos found in data/videos.json; upload a Short first." }),
+      note: recordIds?.length
+        ? "None of the requested record ids are uploaded videos with a youtubeId."
+        : "No uploaded videos found in data/videos.json; upload a Short first.",
     };
   }
 
-  const youtube = createYouTubeClient();
+  const youtube = (deps.clientFactory ?? createYouTubeClient)();
   const byYoutubeId = new Map<string, { views: number; likes: number; comments: number }>();
   const ids = targets.map((v) => v.youtubeId as string);
 
@@ -246,7 +388,7 @@ export async function syncYoutubeStats(recordIds?: string[]): Promise<SyncStatsR
     try {
       res = await youtube.videos.list({ part: ["statistics"], id: chunk });
     } catch (err) {
-      throw new Error(describeGoogleError(err));
+      throw new HarnessError("EXTERNAL_API_ERROR", describeGoogleError(err));
     }
     for (const item of res.data.items ?? []) {
       if (!item.id) continue;
@@ -267,25 +409,37 @@ export async function syncYoutubeStats(recordIds?: string[]): Promise<SyncStatsR
     const stats = byYoutubeId.get(v.youtubeId as string);
     if (!stats) {
       notFound.push(v.id);
+      updatedById.set(v.id, {
+        ...v,
+        statsUnavailable: true,
+        lastSyncedAt: now,
+        updatedAt: now,
+      });
       continue;
     }
-    const updated: VideoRecord = {
+    updatedById.set(v.id, {
       ...v,
       views: stats.views,
       likes: stats.likes,
       comments: stats.comments,
+      statsUnavailable: false,
       lastSyncedAt: now,
       updatedAt: now,
-    };
-    updatedById.set(v.id, updated);
+    });
     summary.push({ id: v.id, youtubeId: v.youtubeId as string, ...stats });
   }
 
   if (updatedById.size > 0) {
-    saveVideos(videos.map((v) => updatedById.get(v.id) ?? v));
+    mutateVideos(
+      (curr) => ({
+        videos: curr.map((v) => updatedById.get(v.id) ?? v),
+        result: undefined,
+      }),
+      deps.videosFile
+    );
   }
 
-  return { synced: updatedById.size, notFound, videos: summary };
+  return { synced: summary.length, notFound, videos: summary };
 }
 
 /** Helper used by tests: render the bio CTA for a config + code. */

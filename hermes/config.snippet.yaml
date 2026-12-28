@@ -1,4 +1,4 @@
-# Merge this block into your ~/.hermes/config.yaml.
+# Merge this block into your ~/.hermes/config.yaml (or an isolated profile's config.yaml).
 # IMPORTANT: mcp_servers must be a TOP-LEVEL key (not nested under mcp: or servers:).
 # Replace /abs/path/to/open-video-harness with the absolute path of this repo
 # (run `npm run build` first so dist/mcp/server.js exists).
@@ -9,17 +9,23 @@ mcp_servers:
     args:
       - "/abs/path/to/open-video-harness/dist/mcp/server.js"
     env:
-      # Optional: only needed if you keep config/data somewhere other than the repo.
       OPEN_VIDEO_HARNESS_ROOT: "/abs/path/to/open-video-harness"
-    # The server reads .env from the repo root itself. You can also pass secrets
-    # via env here if you prefer, e.g. YT_CLIENT_ID: "...". Never commit them.
 
-# Equivalent one-liner CLI (recommended):
-#   hermes mcp add open_video_harness --command node --args /abs/path/to/open-video-harness/dist/mcp/server.js
-# Then verify and reload inside a Hermes session:
+# Recommended safe approval mode (never use --yolo or approvals.mode: off):
+approvals:
+  mode: smart
+
+# Optional cross-provider fallback chain (managed by Hermes, never by TypeScript).
+# Prefer configuring interactively via `hermes fallback add` and pooling multiple
+# keys per provider via `hermes auth add <provider>`.
+# fallback_providers:
+#   - provider: openrouter
+#     model: google/gemini-2.5-flash
+#   - provider: groq
+#     model: llama-3.3-70b-versatile
+
+# Equivalent one-liner CLI (verified on Hermes Agent v0.20.0):
+#   hermes mcp add open_video_harness --command node --env OPEN_VIDEO_HARNESS_ROOT=/abs/path/to/open-video-harness --args /abs/path/to/open-video-harness/dist/mcp/server.js
+# Verify & hot-reload:
 #   hermes mcp test open_video_harness
 #   /reload-mcp
-
-# Keep approvals conservative (never use yolo mode):
-# approvals:
-#   mode: smart

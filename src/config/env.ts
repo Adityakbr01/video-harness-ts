@@ -11,7 +11,8 @@ import path from "node:path";
 import dotenv from "dotenv";
 import { z } from "zod";
 import { PATHS } from "./paths";
-import { ConfigError, formatZodIssues } from "./project";
+import { formatZodIssues } from "./project";
+import { HarnessError } from "../utils/errors";
 
 if (fs.existsSync(PATHS.envFile)) {
   dotenv.config({ path: PATHS.envFile });
@@ -84,7 +85,8 @@ function requireEnv<T extends z.ZodTypeAny>(
 ): z.infer<T> {
   const parsed = schema.safeParse(source);
   if (!parsed.success) {
-    throw new ConfigError(
+    throw new HarnessError(
+      "CAPABILITY_UNAVAILABLE",
       formatZodIssues(`Missing or invalid ${label} environment variables`, parsed.error) +
         `\n${hint}\n.env file expected at: ${PATHS.envFile}`
     );
@@ -139,13 +141,19 @@ export function hasYouTubeEnv(source: NodeJS.ProcessEnv = process.env): boolean 
   return youtubeEnvSchema.safeParse(source).success;
 }
 
+/** True if BIO_REPO_DIR is set (for non-throwing status checks). */
+export function hasBioSyncEnv(source: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(source.BIO_REPO_DIR?.trim());
+}
+
 /** Resolve BIO_PRODUCTS_FILE inside BIO_REPO_DIR and refuse path escapes. */
 export function resolveBioFile(bioEnv: BioSyncEnv): string {
   const repoDir = path.resolve(bioEnv.BIO_REPO_DIR);
   const file = path.resolve(repoDir, bioEnv.BIO_PRODUCTS_FILE);
   const rel = path.relative(repoDir, file);
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
-    throw new ConfigError(
+    throw new HarnessError(
+      "CONFIG_INVALID",
       `BIO_PRODUCTS_FILE (${bioEnv.BIO_PRODUCTS_FILE}) must stay inside BIO_REPO_DIR.`
     );
   }

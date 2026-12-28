@@ -5,9 +5,13 @@ import path from "node:path";
  * so the MCP server works no matter which cwd Hermes launches it from.
  * Override with OPEN_VIDEO_HARNESS_ROOT if you keep data/config elsewhere.
  */
-const ROOT = process.env.OPEN_VIDEO_HARNESS_ROOT
-  ? path.resolve(process.env.OPEN_VIDEO_HARNESS_ROOT)
-  : path.resolve(__dirname, "..", "..");
+export function getRootDir(): string {
+  return process.env.OPEN_VIDEO_HARNESS_ROOT
+    ? path.resolve(process.env.OPEN_VIDEO_HARNESS_ROOT)
+    : path.resolve(__dirname, "..", "..");
+}
+
+const ROOT = getRootDir();
 
 export const PATHS = {
   root: ROOT,
@@ -17,4 +21,9 @@ export const PATHS = {
   envFile: path.join(ROOT, ".env"),
   dataDir: path.join(ROOT, "data"),
   videosFile: path.join(ROOT, "data", "videos.json"),
+  videosBackupFile: path.join(ROOT, "data", "videos.json.bak"),
+  videosLockFile: path.join(ROOT, "data", ".videos.lock"),
+  stateFile: path.join(ROOT, "data", "state.json"),
+  tmpDir: path.join(ROOT, "tmp"),
+  mediaDir: path.join(ROOT, "media"),
 } as const;

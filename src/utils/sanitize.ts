@@ -1,4 +1,4 @@
-/** Small, dependency-free sanitizers used on all user-controlled strings. */
+/** Small, dependency-free sanitizers and secret redaction helpers. */
 
 /** Remove control characters and normalize whitespace. Keeps newlines when multiline=true. */
 export function sanitizeText(input: string, opts: { multiline?: boolean; maxLength?: number } = {}): string {
@@ -64,4 +64,24 @@ export function truncate(input: string, maxLength: number): string {
   const cut = s.slice(0, Math.max(0, maxLength - 1));
   const lastSpace = cut.lastIndexOf(" ");
   return (lastSpace > maxLength * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd() + "…";
+}
+
+const SENSITIVE_ENV_PATTERN = /(TOKEN|SECRET|API_KEY|KEY_\d+|PASSWORD|CREDENTIAL|CLIENT_ID)/i;
+
+/**
+ * Redact known secret environment values and common credential patterns from
+ * logs, exceptions, and MCP error payloads. Never reveals prefixes or suffixes.
+ */
+export function redactSecrets(input: string, env: NodeJS.ProcessEnv = process.env): string {
+  let out = String(input ?? "");
+  for (const [key, value] of Object.entries(env)) {
+    if (!SENSITIVE_ENV_PATTERN.test(key)) continue;
+    const trimmed = value?.trim();
+    if (!trimmed || trimmed.length < 6) continue;
+    if (out.includes(trimmed)) {
+      out = out.split(trimmed).join(`[REDACTED:${key}]`);
+    }
+  }
+  out = out.replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, "Bearer [REDACTED]");
+  return out;
 }

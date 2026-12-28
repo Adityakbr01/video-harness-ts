@@ -41,10 +41,10 @@ export function pickCategory(
   const excludedCats = new Set(options.excludeCategoryIds ?? []);
   const excludedStores = new Set(options.excludeStoreIds ?? []);
 
-  const categories = config.categories.filter((c) => !excludedCats.has(c.id));
+  const categories = config.categories.filter((c) => c.enabled && !excludedCats.has(c.id));
   if (categories.length === 0) {
     throw new Error(
-      `No categories left after exclusions (${[...excludedCats].join(", ") || "none"}). ` +
+      `No enabled categories left after exclusions (${[...excludedCats].join(", ") || "none"}). ` +
         `Check project.config.json categories.`
     );
   }
@@ -61,13 +61,18 @@ export function pickCategory(
   const store = config.stores[storeId] as StoreConfig;
 
   const suggestedQuery = [category.label, category.querySuffix].filter(Boolean).join(" ").trim();
-  const sampleUrl = buildStoreUrl(store, { productName: suggestedQuery });
+  let sampleUrl = "";
+  try {
+    sampleUrl = buildStoreUrl(store, { productName: suggestedQuery });
+  } catch {
+    // Some stores require {{product_id}} or {{affiliate_tag}}; surface template safely.
+    sampleUrl = store.urlTemplate;
+  }
 
   return { category, storeId, store, suggestedQuery, sampleUrl };
 }
 
-/** Returns the most recent category id (newest record first), if any. */
+/** Returns the most recent category id (oldest-to-newest list), if any. */
 export function lastCategoryId(categories: string[]): string | undefined {
-  // Kept as a tiny helper for callers that want to avoid repeating the last pick.
   return categories.length ? categories[categories.length - 1] : undefined;
 }

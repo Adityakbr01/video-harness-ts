@@ -1,49 +1,52 @@
 # open-video-harness
 
-A generic, **MIT-licensed** short-form affiliate video automation kit in strict
-TypeScript. It is the deterministic I/O layer for **Hermes Agent (Nous Research)**:
-YouTube Shorts uploads, channel/video stats sync, store URL building, 25-video
-dedup, and static bio-link page sync.
+A generic, **MIT-licensed** short-form affiliate video automation kit written in
+**strict TypeScript** and designed as the deterministic tool layer for the official
+open-source **Hermes Agent (Nous Research)**.
 
-Fork it, edit `project.config.json` and `.env`, connect it to your own Hermes
-Agent, and run automated YouTube Shorts + affiliate workflows without touching
-source code.
+## What this project does (and does not do)
 
-## What lives where
-
-- **Hermes Agent owns:** LLM reasoning and multi-provider routing, Telegram
-  gateway, cron scheduling, persistent memory, and self-improving playbooks.
-- **This repo owns only deterministic I/O:**
-  1. Config & env validation with `zod` (fail fast, actionable messages)
-  2. Atomic persistence in `data/videos.json`
-  3. Template-based store URL builders (no hardcoded affiliate networks)
-  4. YouTube Data API v3 upload, channel stats, video stats sync
-  5. Static bio-link page sync (`products.json` + `git push`)
-  6. A stdio MCP server: `dist/mcp/server.js` with 7 typed tools
+- **Hermes Agent IS the actual bot:** It owns Telegram chat, media intake, product
+  research, reasoning, prompt writing, multi-key LLM pooling (`hermes auth`),
+  provider fallback (`hermes fallback`), scheduling (`hermes cron`), memory, and
+  approval flows (`approvals.mode: smart`).
+- **`open-video-harness` is strictly deterministic I/O:** It exposes 15 typed MCP
+  tools over stdio (`dist/mcp/server.js`) with zero standalone Telegram polling,
+  zero cron daemons, zero custom LLM routers, and zero hardcoded brands.
 
 ```mermaid
 flowchart LR
-  H[Hermes Agent<br/>LLM · Telegram · cron · memory] -->|MCP stdio| S[dist/mcp/server.js]
-  S --> V[(data/videos.json)]
+  H[Hermes Agent v0.20+<br/>LLM · Telegram · cron · memory] -->|MCP stdio| S[dist/mcp/server.js]
+  S --> V[(data/videos.json + state.json)]
   S --> Y[YouTube Data API v3]
-  S --> G[Bio-link git repo]
+  S --> G[Bio-link Git repo]
   C[project.config.json] --> S
   E[.env] --> S
 ```
 
-## Tools
+## MCP Tools (15)
 
-| Tool | Description |
-| --- | --- |
-| `get_next_category` | Weighted category + store pick, recent 25 names, sample URL |
-| `get_recent_videos` | Newest records from `data/videos.json` |
-| `record_idea` | Persist a product idea, build URL, enforce 25-video dedup |
-| `upload_short` | Upload a vertical clip to YouTube Shorts |
-| `sync_youtube_stats` | Sync views/likes/comments into records |
-| `get_channel_stats` | Subscribers, total views, video count |
-| `sync_bio_page` | Upsert `products.json`, commit, push |
+| Tool | Purpose | Needs `.env` |
+| --- | --- | --- |
+| `get_project_status` | Sanitized config summary, lifecycle counts, capability flags | no |
+| `get_next_category` | Weighted enabled category + store pick, recent dedup list | no |
+| `get_recent_videos` | Newest records from `data/videos.json` | no |
+| `check_duplicate` | Deterministic dedup by name, slug, overlap, `productId`, URL | no |
+| `build_affiliate_url` | Template URL rendering (`{{query}}`, `{{slug}}`, `{{product_id}}`, `{{affiliate_tag}}`) | optional tag |
+| `record_idea` | Atomic idea persistence + monotonic short code + bio CTA | no |
+| `get_video` | Fetch a single record by short code | no |
+| `validate_media` | Path/symlink boundary check, streamed SHA-256, `ffprobe` probe | no |
+| `upload_short` | Streamed Shorts upload, approval gate, unknown-outcome guard | `YT_*` |
+| `sync_youtube_stats` | Batched stats sync; distinguishes unavailable vs zero | `YT_*` |
+| `get_channel_stats` | Authenticated channel summary | `YT_*` |
+| `sync_bio_page` | Conflict-safe `products.json` upsert, commit, push, `bio_pending` recovery | `BIO_REPO_DIR` |
+| `get_pending_operations` | List in-progress, unknown, `bio_pending`, and failed records | no |
+| `reconcile_operation` | Explicit operator resolution of ambiguous/failed records | no |
+| `get_critic_eligibility` | Deterministic 5d/10d/30d critic safety guard + cooldown | no |
 
-## Install
+## Quickstart
+
+Requires **Node.js 22+** (**Node.js 24 LTS** recommended; Node 20 is EOL Apr 2026).
 
 ```bash
 git clone <your-fork-url> open-video-harness
@@ -52,78 +55,55 @@ chmod +x setup.sh
 ./setup.sh
 ```
 
-Then:
+Then configure:
 
 ```bash
-cp project.config.example.json project.config.json   # edit for your channel
-cp .env.example .env                                 # fill in your keys
-npm run doctor                                       # validate everything
-npm run verify:mcp                                   # smoke-test the MCP server
+# Edit project.config.json (channel, categories, stores, media.allowedDirs, CTA)
+# Edit .env (YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN, BIO_REPO_DIR)
+npm run doctor
+npm test
+npm run verify:mcp
 ```
 
-## Connect Hermes Agent
+## Connect to Hermes Agent
 
 ```bash
-hermes mcp add open_video_harness --command node \
+hermes mcp add open_video_harness \
+  --command node \
+  --env "OPEN_VIDEO_HARNESS_ROOT=$(pwd)" \
   --args "$(pwd)/dist/mcp/server.js"
 hermes mcp test open_video_harness
 ```
 
-In a Hermes session: `/reload-mcp`. Install the skill:
+Inside a Hermes session, run `/reload-mcp`. Install the native skill:
 
 ```bash
 mkdir -p ~/.hermes/skills
-cp -r hermes/skills/shorts-affiliate ~/.hermes/skills/
+ln -s "$(pwd)/hermes/skills/shorts-affiliate" ~/.hermes/skills/shorts-affiliate
 ```
 
-Full guide: [docs/QUICKSTART.md](docs/QUICKSTART.md) and
-[docs/HERMES_INTEGRATION.md](docs/HERMES_INTEGRATION.md).
+See [docs/HERMES_INTEGRATION.md](docs/HERMES_INTEGRATION.md),
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+[docs/CUSTOM_AFFILIATE.md](docs/CUSTOM_AFFILIATE.md),
+[docs/MIGRATION_AND_RECOVERY.md](docs/MIGRATION_AND_RECOVERY.md), and
+[hermes/cron.examples.md](hermes/cron.examples.md).
 
-## YouTube Shorts CTA rule
+## YouTube Shorts Funnel Rule
 
-Links in Shorts descriptions and comments are **not clickable**. Every upload
-therefore includes a bio CTA built from `channel.bioCtaTemplate` using the video
-code (`{{id}}`), e.g.:
+Links in YouTube Shorts descriptions and comments are **not clickable** (YouTube
+policy since August 2023). Every upload automatically appends a configured
+short-code bio CTA (e.g. `Full link is in my channel bio — look for #V12`) and
+affiliate disclosure. `sync_bio_page` pushes the matching entry to `products.json`.
 
-> Full link is in my channel bio — look for V12
+## Safety Defaults
 
-The bio page (`products.json`, synced by `sync_bio_page`) shows the matching
-`code` and link.
-
-## Customize
-
-- `project.config.json` — channel, niche, disclosure, CTA template, weighted
-  categories, store URL templates. See [docs/CUSTOM_AFFILIATE.md](docs/CUSTOM_AFFILIATE.md).
-- `.env` — YouTube OAuth and bio repo path. Never commit it.
-- `hermes/SOUL.md.example` — brand persona template.
-- `examples/` — optional presets (e.g. `cartworth-earnkaro.config.json`), never
-  imported by `src/`.
-
-## Project layout
-
-```
-project.config.example.json   channel + store config template
-examples/                     optional presets
-hermes/                       SOUL template, config snippet, skill
-src/config/                   zod env + project schemas
-src/modules/storage/          atomic data/videos.json persistence
-src/modules/affiliate/        URL builder, weighted picker, 25-video dedup
-src/modules/youtube/          OAuth2 upload, channel + video stats
-src/modules/bio-sync/         products.json + git push
-src/mcp/server.ts             stdio MCP server
-docs/                         quickstart, Hermes integration, custom stores
-setup.sh                      one-command VPS bootstrap
-```
-
-## Scripts
-
-```bash
-npm run typecheck    # tsc --noEmit
-npm run build        # tsc -> dist/
-npm run doctor       # validate config, data and env presence
-npm run verify:mcp   # start dist/mcp/server.js over stdio and list tools (dev)
-npm run mcp          # run the MCP server directly
-```
+- Default upload privacy is **`private`**.
+- `policy.requireExplicitPublicApproval: true` blocks public uploads without
+  `confirmPublicUpload: true` (`APPROVAL_REQUIRED`).
+- Secrets are redacted from all error strings; `.env` is never committed.
+- Ambiguous upload failures transition to `upload_outcome_unknown` to prevent
+  duplicate uploads.
+- Playbook/weight edits are gated by deterministic 5d/10d/30d critic guards.
 
 ## License
 
