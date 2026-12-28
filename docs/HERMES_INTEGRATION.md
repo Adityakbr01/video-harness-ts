@@ -128,25 +128,9 @@ See [../hermes/cron.examples.md](../hermes/cron.examples.md) for exact verified
   `OPEN_VIDEO_HARNESS_ROOT` (defaults to the repo root), so it works regardless
   of the directory Hermes launches it from.
 
-## 8. Built-in Web Dashboard & `.env` Management (VPS IP Ready)
+## 8. Built-in Web Dashboard & `.env` Management
 
-Hermes Agent includes a built-in Web Dashboard (`GET/PUT/DELETE /api/env`,
-`POST /api/env/reveal`, MCP/skills/sessions management):
-
-- **Auto-sync all harness keys:** `npm run setup -- --sync-hermes-env --non-interactive`
-  copies allowed keys from repo `.env` into `~/.hermes/.env` (`chmod 600`, never printed).
-  Any key in `~/.hermes/.env` appears in the Dashboard **Keys/Env** tab (`custom: true`).
-- **Live override:** `src/config/env.ts` loads repo `.env` first, then applies
-  non-empty keys from `$HERMES_HOME/.env` so GUI edits take effect immediately.
-- **1-click import/export:**
-  - `npm run setup -- --import-env /path/to/keys.env`
-  - `npm run setup -- --export-env ./backup.env`
-  - `npm run setup -- --export-env ./template.env --redacted`
-- **v1.1.2 note:** `hermes dashboard` is deprecated in favor of `hermes webapp`
-  (port `9120`), which requires building `apps/desktop/dist-webapp`. On 1 GB RAM
-  VPS hosts, `setup.sh --start-dashboard` uses the prebuilt
-  `hermes dashboard --skip-build` bundle (`hermes_cli/web_dist`), installs a
-  `systemd` auto-start unit (`hermes-dashboard.service`), opens `9119/tcp` in
-  `firewalld`/`ufw`, and enforces Basic Auth (`401` on unauthenticated `/api/env`).
-  Remember to also allow Ingress TCP `9119` in your cloud Security List (or use
-  an SSH tunnel + HTTPS reverse proxy for long-term public access).
+See dedicated guides:
+- **Opening port `9119` on Oracle Cloud (with screenshots):** [ORACLE_CLOUD_SETUP.md](ORACLE_CLOUD_SETUP.md)
+- **Dashboard login, password reset & troubleshooting:** [DASHBOARD_LOGIN.md](DASHBOARD_LOGIN.md)
+- **Managing `.env` keys in GUI + 1-click import/export/sync:** [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md)

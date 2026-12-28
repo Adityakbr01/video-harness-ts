@@ -184,7 +184,14 @@ if [ "$START_DASHBOARD" -eq 1 ] && command -v hermes >/dev/null 2>&1; then
   GENERATED_PW=""
   if [ "$has_auth" -eq 0 ]; then
     DASH_USER="admin"
-    GENERATED_PW="$(openssl rand -base64 18 | tr -d '/+=')"
+    if [ "$NON_INTERACTIVE" -eq 0 ] && [ -t 0 ]; then
+      read -r -s -p "Set Hermes Dashboard password (Enter to auto-generate a strong password): " USER_PW
+      echo ""
+      GENERATED_PW="$USER_PW"
+    fi
+    if [ -z "$GENERATED_PW" ]; then
+      GENERATED_PW="$(openssl rand -base64 18 | tr -d '/+=')"
+    fi
     if hermes dashboard password --help 2>/dev/null | grep -q -- '--password-stdin'; then
       printf '%s\n' "$GENERATED_PW" | hermes dashboard password --username "$DASH_USER" --password-stdin || has_auth=0
       if grep -qE 'password_hash:\s*\S+' "$HERMES_HOME_DIR/config.yaml" 2>/dev/null; then
@@ -200,11 +207,18 @@ if [ "$START_DASHBOARD" -eq 1 ] && command -v hermes >/dev/null 2>&1; then
       } >> "$HERMES_ENV"
       chmod 600 "$HERMES_ENV"
     fi
-    echo "==> Generated Hermes Dashboard login (change after first sign-in!):"
-    echo "    Username: ${DASH_USER}"
-    echo "    Password: ${GENERATED_PW}"
+    echo ""
+    echo "================================================================"
+    echo "  HERMES DASHBOARD LOGIN (SAVE NOW & CHANGE AFTER FIRST LOGIN!)"
+    echo "  URL:      http://${VPS_IP}:${DASH_PORT}"
+    echo "  Username: ${DASH_USER}"
+    echo "  Password: ${GENERATED_PW}"
+    echo "  Reset:    hermes dashboard password --username ${DASH_USER}"
+    echo "            sudo systemctl restart hermes-dashboard"
+    echo "================================================================"
   else
     echo "==> Existing Hermes Dashboard auth detected (preserved)."
+    echo "    See docs/DASHBOARD_LOGIN.md to view or reset your password."
   fi
 
   # Open OS firewall port (firewalld on Oracle Linux/RHEL, ufw on Ubuntu if active).

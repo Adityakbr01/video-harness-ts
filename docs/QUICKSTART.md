@@ -144,13 +144,8 @@ Uploads require `YT_*`; bio push requires `BIO_REPO_DIR`.
 - **`git push failed`** — check the bio repo's remote auth (`git -C "$BIO_REPO_DIR" push`).
 - **No tools in Hermes** — run `/reload-mcp`; verify `mcp_servers:` is top-level
   in `~/.hermes/config.yaml`.
-- **Dashboard unreachable on VPS IP** — verify `sudo systemctl status hermes-dashboard`,
-  check OS firewall (`firewall-cmd --list-ports` or `ufw status`), and allow Ingress
-  TCP `9119` in your Oracle Cloud VCN Security List (or use SSH tunnel
-  `ssh -L 9119:127.0.0.1:9119 <user>@<VPS_IP>`).
-- **Dashboard login / auth error on `0.0.0.0`** — Hermes blocks unauthenticated
-  public binds (`--insecure` is a deprecated no-op). Set credentials with
-  `hermes dashboard password` (or re-run `./setup.sh --start-dashboard`).
+- **Dashboard unreachable on VPS IP** — follow the step-by-step screenshot guide in [ORACLE_CLOUD_SETUP.md](ORACLE_CLOUD_SETUP.md).
+- **Dashboard login / auth error on `0.0.0.0`** — see [DASHBOARD_LOGIN.md](DASHBOARD_LOGIN.md) (reset with `hermes dashboard password` + restart service).
 - **`hermes webapp` fails with missing `dist-webapp`** — use the prebuilt
   `hermes dashboard --skip-build` bundle on low-RAM VPS hosts (`setup.sh` does this automatically).
 - **Windows CRLF errors in `setup.sh`** — repo includes `.gitattributes` enforcing
