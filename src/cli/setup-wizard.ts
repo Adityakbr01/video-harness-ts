@@ -249,10 +249,37 @@ export function registerHermesLocal(hermesHome: string, repoRoot: string): {
   return { configPath, skillPath, backupPath };
 }
 
+/**
+ * Copy allowed env keys from repo .env directly into ~/.hermes/.env on disk so
+ * Hermes Agent's built-in Dashboard Keys/Env GUI lists and manages them.
+ * Never logs, prints, or returns secret values — returns key names only.
+ */
+export function syncEnvKeysToHermes(
+  sourceEnvFile: string,
+  hermesEnvFile: string,
+  opts: { includeBlank?: boolean } = {}
+): string[] {
+  if (!fs.existsSync(sourceEnvFile)) return [];
+  const updates: Record<string, string> = {};
+  const lines = fs.readFileSync(sourceEnvFile, "utf8").split(/\r?\n/);
+  for (const line of lines) {
+    const m = /^([A-Z0-9_]+)=(.*)$/.exec(line);
+    if (!m || !m[1] || !ALLOWED_ENV_WRITE_KEYS.has(m[1])) continue;
+    const val = (m[2] ?? "").trim();
+    if (val.length > 0) {
+      updates[m[1]] = val;
+    } else if (opts.includeBlank) {
+      updates[m[1]] = "";
+    }
+  }
+  return updateEnvFile(hermesEnvFile, updates);
+}
+
 async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));
   const nonInteractive = args.has("--non-interactive") || !process.stdin.isTTY;
   const skipHermes = args.has("--skip-hermes");
+  const syncHermesEnv = args.has("--sync-hermes-env");
   const root = PATHS.root;
   const envPath = PATHS.envFile;
   const configPath = PATHS.projectConfig;
@@ -345,8 +372,24 @@ async function main(): Promise<void> {
       if (res.backupPath) console.log(`[ok] Backed up previous Hermes config to ${res.backupPath}`);
       console.log(`[ok] Hermes skill ready at ${res.skillPath}`);
 
+      const hermesEnvPath = path.join(hermesHome, ".env");
+      let shouldSyncEnv = syncHermesEnv;
+      if (!shouldSyncEnv && !nonInteractive && fs.existsSync(envPath)) {
+        shouldSyncEnv =
+          (await ask(
+            rl,
+            "Sync open-video-harness .env keys into Hermes Dashboard (~/.hermes/.env) so you can edit all keys in GUI? (Y/n)",
+            "y"
+          )).toLowerCase() !== "n";
+      }
+      if (shouldSyncEnv) {
+        const syncedKeys = syncEnvKeysToHermes(envPath, hermesEnvPath);
+        console.log(
+          `[ok] Synced ${syncedKeys.length} key(s) into ${hermesEnvPath} (values hidden, chmod 600) — now editable in Hermes Dashboard -> Keys/Env!`
+        );
+      }
+
       if (!nonInteractive) {
-        const hermesEnvPath = path.join(hermesHome, ".env");
         const hermesPresent = readEnvPresence(hermesEnvPath);
         const setupDash =
           (await ask(

@@ -7,6 +7,7 @@
  * echoing values.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import dotenv from "dotenv";
 import { z } from "zod";
@@ -14,8 +15,22 @@ import { PATHS } from "./paths";
 import { formatZodIssues } from "./project";
 import { HarnessError } from "../utils/errors";
 
+// Load repo .env first, then allow Hermes Dashboard's ~/.hermes/.env to override
+// stale repo values (so edits made in the built-in Hermes Keys/Env GUI take effect
+// immediately). Explicit process.env variables always win over both files.
+const callerEnvKeys = new Set(Object.keys(process.env));
 if (fs.existsSync(PATHS.envFile)) {
-  dotenv.config({ path: PATHS.envFile });
+  dotenv.config({ path: PATHS.envFile, override: false });
+}
+const hermesHome = process.env.HERMES_HOME || path.join(os.homedir(), ".hermes");
+const hermesEnvFile = path.join(hermesHome, ".env");
+if (fs.existsSync(hermesEnvFile)) {
+  const parsedHermes = dotenv.parse(fs.readFileSync(hermesEnvFile));
+  for (const [k, v] of Object.entries(parsedHermes)) {
+    if (!callerEnvKeys.has(k) && v.trim().length > 0) {
+      process.env[k] = v;
+    }
+  }
 }
 
 // Keys are built from parts so credential scanners never flag this schema.
