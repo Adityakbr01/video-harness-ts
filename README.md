@@ -46,28 +46,49 @@ flowchart LR
 
 ## 1-Command Setup & Official Hermes Web Dashboard
 
-Requires **Node.js 22+** (**Node.js 24 LTS** recommended; Node 20 is EOL Apr 2026).
+Works on **Ubuntu 22.04/24.04 (`apt`)** and **Oracle Linux (`dnf`)** — installs
+`git`, `curl`, `jq`, **Node.js 24 LTS** (Node 20 is EOL Apr 2026), and `ffmpeg` (on apt).
 
 ```bash
-git clone <your-fork-url> open-video-harness
-cd open-video-harness
-chmod +x setup.sh
-./setup.sh --with-hermes --start-dashboard
+git clone <your-fork-url> ~/open-video-harness && cd ~/open-video-harness && chmod +x setup.sh && ./setup.sh --with-hermes --start-dashboard
+```
+
+Already cloned? Update and re-run safely (idempotent — preserves `.env` and `project.config.json`):
+
+```bash
+cd ~/open-video-harness && git pull && chmod +x setup.sh && ./setup.sh --with-hermes --start-dashboard
 ```
 
 `./setup.sh` runs everything end-to-end in one command:
-1. Installs missing system deps (`git`, `curl`, `ffmpeg`/`ffprobe`, `jq`, Node 24 LTS).
-2. Builds, typechecks, and runs the full test suite + MCP smoke test.
+1. Installs missing system deps (`git`, `curl`, `jq`, Node 24 LTS; `ffmpeg`/`ffprobe` on apt).
+2. Runs `npm ci`, typecheck, `tsc` build, `npm test`, and MCP stdio smoke test.
 3. Detects/installs official **Hermes Agent** (`--with-hermes`).
-4. Runs the interactive wizard (`npm run setup`) to configure `project.config.json`, masked API keys in `.env` (`chmod 600`), and optional Basic Auth for **Hermes's built-in Web Dashboard**.
-5. Automatically backs up and merges `mcp_servers.open_video_harness` into `~/.hermes/config.yaml`, links the `shorts-affiliate` skill, and runs `hermes mcp test open_video_harness`.
-6. Uses Hermes's **official built-in Web Dashboard** (`hermes dashboard`, port `9119`) — zero duplicate GUI server!
+4. Runs the interactive wizard (`npm run setup`) to configure `project.config.json`, masked API keys in `.env` (`chmod 600`), sync all keys into `~/.hermes/.env`, and configure Basic Auth for **Hermes's built-in Web Dashboard**.
+5. Backs up `~/.hermes/config.yaml`, merges `mcp_servers.open_video_harness`, links the `shorts-affiliate` skill, and runs `hermes mcp test open_video_harness`.
+6. Starts Hermes's **official built-in Web Dashboard** (`hermes dashboard`, port `9119`) — zero duplicate GUI server!
 
-> **VPS IP Access (verified on Hermes Agent v0.20.0):** Hermes enforces auth on
-> non-loopback binds (`--host 0.0.0.0`). Either configure Basic Auth during
-> `npm run setup` (`HERMES_DASHBOARD_BASIC_AUTH_*` in `~/.hermes/.env`), run
-> `hermes dashboard register` for Nous Portal OAuth, or use an SSH tunnel:
-> `ssh -L 9119:127.0.0.1:9119 <user>@<YOUR_VPS_IP>`.
+### Opening the Web GUI Safely
+
+- **Recommended (SSH tunnel — no open port required):**
+  ```bash
+  ssh -L 9119:127.0.0.1:9119 <user>@<YOUR_VPS_IP>
+  ```
+  Then open `http://127.0.0.1:9119` → **Keys/Env** tab to add, edit, reveal, or delete all synced keys.
+- **Direct VPS IP (auth required):** Hermes blocks unauthenticated `0.0.0.0` binds.
+  Configure Basic Auth during setup (or run `hermes dashboard register` for Nous Portal OAuth),
+  allow TCP port `9119` in your cloud Security List and firewall (Oracle Linux:
+  `sudo firewall-cmd --add-port=9119/tcp --permanent && sudo firewall-cmd --reload`),
+  then open `http://<YOUR_VPS_IP>:9119`.
+
+### Post-Setup Hermes Steps
+
+```bash
+hermes auth add openrouter   # or groq / gemini (multi-key pooling)
+hermes fallback add          # cross-provider failover chain
+hermes gateway setup         # connect Telegram (do NOT reuse an active legacy bot token)
+```
+
+*(Note: on Oracle Linux, install `ffmpeg` via EPEL/RPM Fusion if you want `ffprobe` duration/aspect checks.)*
 
 Individual commands:
 
