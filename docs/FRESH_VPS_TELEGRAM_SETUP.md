@@ -22,10 +22,10 @@ Follow this step-by-step guide to go from a **brand-new Ubuntu or Oracle Linux V
 
 ## Step 3 — Run 1 Command on Your Fresh VPS
 
-SSH into your VPS (Ubuntu 22.04/24.04 or Oracle Linux 9.x) and run:
+SSH into your VPS (Ubuntu 22.04/24.04 or Oracle Linux 9.x) and run this **1 command** (works even on a minimal fresh VPS where `git` is not pre-installed):
 
 ```bash
-git clone <your-fork-url> ~/open-video-harness && cd ~/open-video-harness && chmod +x setup.sh && ./setup.sh --with-hermes
+(command -v git >/dev/null || (command -v apt-get >/dev/null && sudo apt-get update && sudo apt-get install -y git) || sudo dnf install -y git) && git clone https://github.com/Adityakbr01/video-harness-ts.git ~/open-video-harness && cd ~/open-video-harness && chmod +x setup.sh && ./setup.sh --with-hermes
 ```
 
 What `./setup.sh --with-hermes` does automatically:

@@ -19,8 +19,10 @@ flowchart LR
 
 ## 1-Command Fresh VPS Setup (Ubuntu `apt` & Oracle Linux `dnf`)
 
+Even on a **minimal fresh VPS** (auto-installs `git` if missing):
+
 ```bash
-git clone <your-fork-url> ~/open-video-harness && cd ~/open-video-harness && chmod +x setup.sh && ./setup.sh --with-hermes
+(command -v git >/dev/null || (command -v apt-get >/dev/null && sudo apt-get update && sudo apt-get install -y git) || sudo dnf install -y git) && git clone https://github.com/Adityakbr01/video-harness-ts.git ~/open-video-harness && cd ~/open-video-harness && chmod +x setup.sh && ./setup.sh --with-hermes
 ```
 
 Already cloned? Update safely (idempotent — preserves `.env`, `project.config.json`, and `data/videos.json`):
