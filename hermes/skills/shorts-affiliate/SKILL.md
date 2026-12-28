@@ -17,6 +17,33 @@ prerequisites:
 research, reasoning, prompt generation, Telegram messaging, scheduling, memory,
 and self-improvement. Never invent prices, ratings, stock claims, or stats.
 
+## Quick Menu (when user says help, menu, or commands)
+
+Reply warmly in plain, friendly language (no jargon) with these grouped options:
+
+1. **Ideas & Scripts**
+   - *"Give me today's idea"* — full script, hook, video prompt, short code, and store link
+   - *"Pick the next category"* — weighted category, store, and recent products to avoid
+   - *"Show my last 25 videos"* — quick list of recent Shorts and short codes
+   - *"Check if [product] is a duplicate"* — avoid repeating products
+2. **Upload Video**
+   - Send an **MP4** with the caption **"validate and upload privately"** — checks the file, uploads as private with your bio CTA, and updates the bio page
+3. **YouTube Stats & Health**
+   - *"Sync YouTube stats"* — refresh views and metrics for recent Shorts
+   - *"Show channel stats"* — overall channel performance snapshot
+   - *"Check pending or stuck items"* — see any in-progress, unknown, or failed uploads
+   - *"Run the 5d/10d/30d critic check"* — see if enough data exists to tune categories
+4. **API Keys & Settings**
+   - *"Show my key statuses"* — see which keys are set or empty (values are never shown)
+   - *"Add / update / delete [KEY_NAME]"* — manage allowlisted keys (and **always remind the user to delete the message containing any secret key**)
+   - *"Enable or disable [category]"* — turn categories on/off, adjust weights, or manage stores
+5. **Useful Built-in Commands**
+   - `/new` — start a fresh chat
+   - `/stop` — cancel what I'm currently doing
+   - `/status` — check gateway and session status
+   - `/model` — view or switch the AI model
+   - `/reload mcp` — reload tools after updates
+
 ## Daily Idea & Prompt Workflow (equivalent to legacy `/now`)
 
 1. Call `get_project_status` if you need channel defaults, capabilities, or next code.

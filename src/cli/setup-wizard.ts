@@ -33,14 +33,17 @@ export const ALLOWED_ENV_WRITE_KEYS = new Set([
   "BIO_GIT_BRANCH",
   "TELEGRAM_BOT_TOKEN",
   "TELEGRAM_CHAT_ID",
+  "OPENROUTER_API_KEY",
   "OPENROUTER_API_KEY_1",
   "OPENROUTER_API_KEY_2",
   "OPENROUTER_API_KEY_3",
   "OPENROUTER_API_KEY_4",
+  "GROQ_API_KEY",
   "GROQ_API_KEY_1",
   "GROQ_API_KEY_2",
   "GROQ_API_KEY_3",
   "GROQ_API_KEY_4",
+  "GEMINI_API_KEY",
   "GEMINI_API_KEY_1",
   "GEMINI_API_KEY_2",
   "GEMINI_API_KEY_3",
@@ -511,9 +514,14 @@ async function main(): Promise<void> {
           }
 
           console.log(`[PASS] ${provider} / ${model} responded in ${res.latencyMs}ms!`);
-          updateEnvFile(envPath, { [preset.envKey]: apiKey });
+          const keyUpdates: Record<string, string> = { [preset.envKey]: apiKey };
+          // Also write canonical Hermes env key (without _1) so Hermes resolves credentials immediately.
+          if (provider === "gemini") keyUpdates["GEMINI_API_KEY"] = apiKey;
+          else if (provider === "groq") keyUpdates["GROQ_API_KEY"] = apiKey;
+          else if (provider === "openrouter") keyUpdates["OPENROUTER_API_KEY"] = apiKey;
+          updateEnvFile(envPath, keyUpdates);
           if (!skipHermes) {
-            updateEnvFile(hermesEnvPath, { [preset.envKey]: apiKey });
+            updateEnvFile(hermesEnvPath, keyUpdates);
             const cfgPath = path.join(hermesHome, "config.yaml");
             const existingYaml = fs.existsSync(cfgPath) ? fs.readFileSync(cfgPath, "utf8") : "";
             const nextYaml = mergeHermesModelYaml(existingYaml, {
