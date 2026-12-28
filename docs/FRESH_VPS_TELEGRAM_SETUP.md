@@ -32,9 +32,10 @@ What `./setup.sh --with-hermes` does automatically:
 1. Installs missing packages (`git`, `curl`, `jq`, `tar`, `openssl`, **Node.js 24 LTS**; `ffmpeg` on Ubuntu — Hermes v1.1+ bundles `ffmpeg`).
 2. Installs dependencies (`npm ci`), typechecks, builds `dist/`, runs all unit tests, and verifies the 17-tool MCP server.
 3. Installs official **Hermes Agent** (if missing).
-4. Runs the guided wizard to ask for:
-   - Your **Channel Name**, **Handle**, **Niche**, **Bio URL**, and default privacy (`private`).
-   - Your **masked API keys** (YouTube OAuth, LLM provider keys, **new Telegram Bot Token**, **Telegram User ID**).
+4. Runs the **live, self-verifying retry-loop wizard**:
+   - **AI Model Setup (loops until a real API call passes):** choose **Gemini**, **Groq**, **OpenRouter**, or a **custom OpenAI-compatible HTTPS URL**. Every provider/key/URL/model is tested live *before* saving — if rejected (`401`, `402`, `404`, `429`, timeout), it explains why and lets you retry.
+   - **Telegram Setup (loops until live ping passes):** verifies token (`getMe`), checks webhooks, detects **`HTTP 409 Conflict`** *before* starting the gateway, and sends a real test message to your phone (reminding you to tap **Start** if needed).
+   - You can re-run either stage anytime: `npm run setup -- --only-ai` or `npm run setup -- --only-telegram`.
 5. Automatically sets **`TELEGRAM_ALLOWED_USERS`** and **`TELEGRAM_HOME_CHANNEL`** in `~/.hermes/.env` (`chmod 600`) so only you can use the bot and cron reports go to your phone.
 6. Registers `open_video_harness` MCP + `shorts-affiliate` skill + adds `~/.hermes/cache/videos` and `~/.hermes/cache/documents` to `media.allowedDirs`.
 7. Installs & enables **`hermes-gateway.service`** as a per-user systemd service with `loginctl enable-linger` (auto-starts on VPS reboot, auto-restarts on crash, **zero Web Dashboard running**!).

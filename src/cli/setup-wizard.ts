@@ -12,8 +12,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
+import dotenv from "dotenv";
 import { PATHS } from "../config/paths";
 import { atomicWriteJson } from "../modules/storage/videos";
+import {
+  AI_PROVIDER_PRESETS,
+  type AiProviderId,
+  mergeHermesModelYaml,
+  verifyAiProvider,
+  verifyTelegramSetup,
+} from "./verify-live";
 
 export const ALLOWED_ENV_WRITE_KEYS = new Set([
   "YT_CLIENT_ID",
@@ -359,6 +367,8 @@ async function main(): Promise<void> {
   const nonInteractive = args.has("--non-interactive") || !process.stdin.isTTY;
   const skipHermes = args.has("--skip-hermes");
   const syncHermesEnv = args.has("--sync-hermes-env");
+  const onlyAi = args.has("--only-ai");
+  const onlyTelegram = args.has("--only-telegram");
   const root = PATHS.root;
   const envPath = PATHS.envFile;
   const configPath = PATHS.projectConfig;
@@ -413,7 +423,7 @@ async function main(): Promise<void> {
       ? JSON.parse(fs.readFileSync(configPath, "utf8"))
       : JSON.parse(fs.readFileSync(exampleConfigPath, "utf8"));
 
-    if (!nonInteractive) {
+    if (!nonInteractive && !onlyAi && !onlyTelegram) {
       const editCfg =
         !fs.existsSync(configPath) ||
         (await ask(rl, "Update project.config.json channel settings? (y/N)", "n")).toLowerCase() === "y";
@@ -436,63 +446,161 @@ async function main(): Promise<void> {
         baseCfg.media = { ...(baseCfg.media ?? {}), allowedDirs: [...dirs] };
       }
     }
-    if (!fs.existsSync(configPath) || !nonInteractive) {
+    if (!fs.existsSync(configPath) || (!nonInteractive && !onlyAi && !onlyTelegram)) {
       atomicWriteJson(configPath, baseCfg, { backup: true });
       console.log("[ok] Saved project.config.json");
     }
 
-    // 2. Environment keys (masked prompts, preserves existing)
+    // 2. Environment keys & live retry-loop verification
     const present = readEnvPresence(envPath);
-    const updates: Record<string, string> = {};
+    const readEnvValues = (p: string): Record<string, string> =>
+      fs.existsSync(p) ? dotenv.parse(fs.readFileSync(p)) : {};
+    const existingVals = { ...readEnvValues(envPath), ...readEnvValues(hermesEnvPath) };
+    let verifiedBotUsername: string | undefined;
 
     if (!nonInteractive) {
-      const doKeys = (await ask(rl, "Configure API keys in .env now? (Y/n)", "y")).toLowerCase() !== "n";
-      if (doKeys) {
-        rl.pause();
-        const keyList = [
-          "YT_CLIENT_ID",
-          "YT_CLIENT_SECRET",
-          "YT_REFRESH_TOKEN",
-          "BIO_REPO_DIR",
-          "OPENROUTER_API_KEY_1",
-          "GROQ_API_KEY_1",
-          "GEMINI_API_KEY_1",
-          "TELEGRAM_BOT_TOKEN",
-          "TELEGRAM_CHAT_ID",
-        ];
-        for (const k of keyList) {
-          const val = await askSecret(k, Boolean(present[k]));
-          if (val) updates[k] = val;
-        }
-        rl.resume();
-      }
-    }
+      // Step 4-6: Live-verified AI provider loop (saves ONLY after real API call passes)
+      if (!onlyTelegram) {
+        console.log("\n--- Step 1/2: AI Model Setup (live-verified before saving) ---");
+        console.log("Choose a provider (Ctrl+C anytime to exit):");
+        console.log("  1) gemini      — Google Gemini (free tier)");
+        console.log("  2) groq        — Groq (fast free tier)");
+        console.log("  3) openrouter  — OpenRouter (multi-model / free models)");
+        console.log("  4) custom      — Custom OpenAI-compatible HTTPS URL");
 
-    if (Object.keys(updates).length > 0) {
-      const written = updateEnvFile(envPath, updates);
-      console.log(`[ok] Updated ${written.length} key(s) in .env (values hidden, chmod 600)`);
+        const choiceMap: Record<string, AiProviderId> = {
+          "1": "gemini",
+          gemini: "gemini",
+          "2": "groq",
+          groq: "groq",
+          "3": "openrouter",
+          openrouter: "openrouter",
+          "4": "custom",
+          custom: "custom",
+        };
+
+        while (true) {
+          const rawChoice = (await ask(rl, "Provider (1-4)", "1")).toLowerCase();
+          const provider: AiProviderId = choiceMap[rawChoice] ?? "gemini";
+          const preset = AI_PROVIDER_PRESETS[provider];
+          const baseUrl =
+            provider === "custom"
+              ? await ask(rl, "Base URL (HTTPS)", preset.baseUrl)
+              : preset.baseUrl;
+          const model =
+            provider === "custom"
+              ? await ask(rl, "Model name", preset.defaultModel)
+              : preset.defaultModel;
+          const savedKey = existingVals[preset.envKey] ?? "";
+
+          if (provider !== "custom") {
+            console.log(`Using built-in endpoint for ${provider}: ${baseUrl} (model: ${model})`);
+          }
+
+          rl.pause();
+          const typedKey = await askSecret(`${preset.envKey}`, Boolean(savedKey));
+          rl.resume();
+          const apiKey = typedKey || savedKey;
+
+          console.log(`Testing ${provider} (${model})...`);
+          const res = await verifyAiProvider({ provider, apiKey, baseUrl, model });
+          if (!res.ok) {
+            console.log(`[FAIL] ${res.reason}`);
+            console.log("Not saved. Please check your key (or choose 4/custom) and try again.\n");
+            continue;
+          }
+
+          console.log(`[PASS] ${provider} / ${model} responded in ${res.latencyMs}ms!`);
+          updateEnvFile(envPath, { [preset.envKey]: apiKey });
+          if (!skipHermes) {
+            updateEnvFile(hermesEnvPath, { [preset.envKey]: apiKey });
+            const cfgPath = path.join(hermesHome, "config.yaml");
+            const existingYaml = fs.existsSync(cfgPath) ? fs.readFileSync(cfgPath, "utf8") : "";
+            const nextYaml = mergeHermesModelYaml(existingYaml, {
+              provider,
+              model: res.model,
+              baseUrl: res.baseUrl,
+            });
+            fs.mkdirSync(hermesHome, { recursive: true });
+            fs.writeFileSync(cfgPath, nextYaml, { encoding: "utf8", mode: 0o600 });
+          }
+          console.log(`[ok] Saved ${preset.envKey} (chmod 600) & active model config.`);
+          break;
+        }
+      }
+
+      // Step 7-10: Live-verified Telegram setup loop
+      if (!onlyAi) {
+        console.log("\n--- Step 2/2: Telegram Bot Setup (live-verified before saving) ---");
+        console.log("  1. Open Telegram → search @BotFather → send /newbot → copy Bot Token");
+        console.log("  2. Open Telegram → search @userinfobot → tap Start → copy numeric Id");
+        console.log("  3. Open your NEW bot in Telegram and tap Start so we can send a test ping!\n");
+
+        while (true) {
+          const savedToken = existingVals["TELEGRAM_BOT_TOKEN"] ?? "";
+          const savedChat = existingVals["TELEGRAM_CHAT_ID"] ?? "";
+
+          rl.pause();
+          const typedToken = await askSecret("TELEGRAM_BOT_TOKEN", Boolean(savedToken));
+          rl.resume();
+          const botToken = typedToken || savedToken;
+          const chatId = await ask(rl, "TELEGRAM_CHAT_ID", savedChat);
+
+          console.log("Verifying Telegram token, polling conflicts & sending test ping...");
+          const tg = await verifyTelegramSetup({ botToken, chatId });
+          if (!tg.ok) {
+            console.log(`[FAIL at ${tg.step}] ${tg.reason}`);
+            console.log("Not saved. Fix the issue above and try again.\n");
+            continue;
+          }
+
+          verifiedBotUsername = tg.botUsername;
+          console.log(`[PASS] Connected to @${tg.botUsername} and sent test message to ${chatId}!`);
+          const tgUpdates: Record<string, string> = {
+            TELEGRAM_BOT_TOKEN: botToken,
+            TELEGRAM_CHAT_ID: chatId,
+          };
+          updateEnvFile(envPath, tgUpdates);
+          if (!skipHermes) {
+            updateEnvFile(hermesEnvPath, tgUpdates);
+          }
+          console.log("[ok] Saved Telegram credentials (chmod 600).");
+          break;
+        }
+      }
+
+      // Optional extra keys (YouTube / Bio-Link)
+      if (!onlyAi && !onlyTelegram) {
+        const doExtra =
+          (await ask(rl, "\nAdd optional YouTube OAuth / Bio-Link keys now? (y/N)", "n")).toLowerCase() === "y";
+        if (doExtra) {
+          rl.pause();
+          const extras: Record<string, string> = {};
+          for (const k of ["YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN", "BIO_REPO_DIR"]) {
+            const val = await askSecret(k, Boolean(present[k]));
+            if (val) extras[k] = val;
+          }
+          rl.resume();
+          if (Object.keys(extras).length > 0) {
+            updateEnvFile(envPath, extras);
+            if (!skipHermes) updateEnvFile(hermesEnvPath, extras);
+            console.log(`[ok] Updated ${Object.keys(extras).length} optional key(s) (chmod 600).`);
+          }
+        }
+      }
     } else if (!fs.existsSync(envPath)) {
       fs.copyFileSync(path.join(root, ".env.example"), envPath);
       console.log("[ok] Created .env from .env.example");
     }
 
     // 3. Auto-register Hermes MCP server & skill (Telegram-first, no web dashboard)
-    if (!skipHermes) {
+    if (!skipHermes && !onlyAi && !onlyTelegram) {
       const res = registerHermesLocal(hermesHome, root);
       console.log(`[ok] Hermes MCP registered in ${res.configPath}`);
       if (res.backupPath) console.log(`[ok] Backed up previous Hermes config to ${res.backupPath}`);
       console.log(`[ok] Hermes skill ready at ${res.skillPath}`);
 
-      let shouldSyncEnv = syncHermesEnv;
-      if (!shouldSyncEnv && !nonInteractive && fs.existsSync(envPath)) {
-        shouldSyncEnv =
-          (await ask(
-            rl,
-            "Sync open-video-harness .env keys into ~/.hermes/.env so Hermes Gateway uses them? (Y/n)",
-            "y"
-          )).toLowerCase() !== "n";
-      }
-      if (shouldSyncEnv) {
+      if (syncHermesEnv && fs.existsSync(envPath)) {
         const syncedKeys = syncEnvKeysToHermes(envPath, hermesEnvPath);
         console.log(
           `[ok] Synced ${syncedKeys.length} key(s) into ${hermesEnvPath} (values hidden, chmod 600).`
@@ -501,10 +609,13 @@ async function main(): Promise<void> {
     }
 
     console.log("\n=== Ready! Telegram-First Mode (Zero Open HTTP Ports) ===");
+    if (verifiedBotUsername) {
+      console.log(`  Open bot: https://t.me/${verifiedBotUsername}`);
+    }
     console.log("  Commands: see docs/TELEGRAM_COMMANDS.md");
     console.log("  Status:   hermes gateway status");
     console.log("  Logs:     tail -n 50 ~/.hermes/logs/gateway.log");
-    console.log("  Keys:     npm run setup  |  npm run import:env -- ~/keys.env");
+    console.log("  Re-run:   npm run setup -- --only-ai  |  --only-telegram");
   } finally {
     rl.close();
   }

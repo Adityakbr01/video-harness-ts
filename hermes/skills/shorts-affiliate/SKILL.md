@@ -85,3 +85,8 @@ and self-improvement. Never invent prices, ratings, stock claims, or stats.
   - `action: "upsert_store"` / `"delete_store"` — add, edit, or remove HTTPS affiliate store templates.
   - `action: "update_setting"` — update channel metadata, `defaults.privacyStatus` (ask confirmation before passing `confirmSensitive: true` for `"public"`), `defaults.dedupWindow`, or critic thresholds.
   - Never disable `policy.requireExplicitPublicApproval` or weaken `media.allowedDirs`.
+
+## Creating New Tools Safely
+
+- When the user asks for a **new workflow, prompt, or research tool**: draft a native **Hermes Skill** (`SKILL.md` under `~/.hermes/skills/<name>/`).
+- When the user asks for a **new deterministic API or data tool**: never `eval()` unreviewed code or touch `.env` / security policies. Present a clear spec (input schema, output schema, API endpoint, safety rules) so the operator can add it under `src/mcp/server.ts`, run `npm run build && npm test`, and hot-reload with `/reload-mcp`.
