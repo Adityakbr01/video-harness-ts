@@ -22,11 +22,32 @@ export interface YouTubeClient {
       };
     }>;
   };
+  playlistItems: {
+    list(params: { part: string[]; playlistId: string; maxResults?: number }): Promise<{
+      data: {
+        items?: Array<{
+          snippet?: {
+            title?: string | null;
+            description?: string | null;
+            publishedAt?: string | null;
+            resourceId?: { videoId?: string | null } | null;
+          } | null;
+          contentDetails?: { videoId?: string | null } | null;
+        }>;
+      };
+    }>;
+  };
   videos: {
     list(params: { part: string[]; id: string[] }): Promise<{
       data: {
         items?: Array<{
           id?: string | null;
+          snippet?: {
+            title?: string | null;
+            description?: string | null;
+            publishedAt?: string | null;
+          } | null;
+          status?: { privacyStatus?: string | null } | null;
           statistics?: {
             viewCount?: string | null;
             likeCount?: string | null;

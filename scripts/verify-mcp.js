@@ -19,6 +19,7 @@ const EXPECTED_TOOLS = [
   "upload_short",
   "sync_youtube_stats",
   "get_channel_stats",
+  "list_channel_videos",
   "sync_bio_page",
   "get_pending_operations",
   "reconcile_operation",

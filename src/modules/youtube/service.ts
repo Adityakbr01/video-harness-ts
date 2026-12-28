@@ -5,9 +5,14 @@
 import fs from "node:fs";
 import { loadProjectConfig, type ProjectConfig } from "../../config/project";
 import {
+  bumpCounter,
   findVideoById,
+  loadState,
   loadVideos,
   mutateVideos,
+  nextVideoId,
+  saveState,
+  statePathFor,
   upsertVideo,
   type VideoRecord,
 } from "../storage/videos";
@@ -443,6 +448,164 @@ export async function syncYoutubeStats(
   }
 
   return { synced: summary.length, notFound, videos: summary };
+}
+
+/**
+ * List existing videos directly from the authorized channel's uploads playlist.
+ * When importMissing=true, inserts any videos not yet in data/videos.json with
+ * monotonic short codes so dedup, stats sync, and research work immediately.
+ */
+export async function listChannelVideos(
+  opts: { maxResults?: number; importMissing?: boolean } = {},
+  deps: YouTubeServiceDeps = {}
+): Promise<{
+  count: number;
+  imported: number;
+  videos: Array<{
+    youtubeId: string;
+    youtubeUrl: string;
+    title: string;
+    description: string;
+    publishedAt?: string;
+    privacyStatus?: string;
+    views?: number;
+    likes?: number;
+    comments?: number;
+    recordId?: string;
+  }>;
+}> {
+  const youtube = (deps.clientFactory ?? createYouTubeClient)();
+  const config: ProjectConfig = (deps.loadConfig ?? loadProjectConfig)();
+  const maxResults = Math.min(Math.max(opts.maxResults ?? 25, 1), 50);
+
+  let uploadsPlaylistId: string | undefined;
+  try {
+    const chRes = await youtube.channels.list({ part: ["contentDetails"], mine: true });
+    uploadsPlaylistId = chRes.data.items?.[0]?.contentDetails?.relatedPlaylists?.uploads ?? undefined;
+  } catch (err) {
+    throw new HarnessError("EXTERNAL_API_ERROR", describeGoogleError(err));
+  }
+  if (!uploadsPlaylistId) {
+    return { count: 0, imported: 0, videos: [] };
+  }
+
+  let videoIds: string[] = [];
+  try {
+    const plRes = await youtube.playlistItems.list({
+      part: ["contentDetails"],
+      playlistId: uploadsPlaylistId,
+      maxResults,
+    });
+    videoIds = (plRes.data.items ?? [])
+      .map((item) => item.contentDetails?.videoId ?? "")
+      .filter(Boolean);
+  } catch (err) {
+    throw new HarnessError("EXTERNAL_API_ERROR", describeGoogleError(err));
+  }
+  if (videoIds.length === 0) {
+    return { count: 0, imported: 0, videos: [] };
+  }
+
+  const items: Array<{
+    youtubeId: string;
+    youtubeUrl: string;
+    title: string;
+    description: string;
+    publishedAt?: string;
+    privacyStatus?: string;
+    views?: number;
+    likes?: number;
+    comments?: number;
+    recordId?: string;
+  }> = [];
+
+  try {
+    const vRes = await youtube.videos.list({
+      part: ["snippet", "statistics", "status"],
+      id: videoIds,
+    });
+    for (const v of vRes.data.items ?? []) {
+      const id = v.id;
+      if (!id) continue;
+      items.push({
+        youtubeId: id,
+        youtubeUrl: `https://youtube.com/shorts/${id}`,
+        title: v.snippet?.title ?? "",
+        description: v.snippet?.description ?? "",
+        publishedAt: v.snippet?.publishedAt ?? undefined,
+        privacyStatus: v.status?.privacyStatus ?? undefined,
+        views: v.statistics?.viewCount != null ? Number(v.statistics.viewCount) : undefined,
+        likes: v.statistics?.likeCount != null ? Number(v.statistics.likeCount) : undefined,
+        comments: v.statistics?.commentCount != null ? Number(v.statistics.commentCount) : undefined,
+      });
+    }
+  } catch (err) {
+    throw new HarnessError("EXTERNAL_API_ERROR", describeGoogleError(err));
+  }
+
+  let imported = 0;
+  if (opts.importMissing && items.length > 0) {
+    const now = new Date().toISOString();
+    const stateFile = statePathFor(deps.videosFile);
+    let state = loadState(stateFile);
+    mutateVideos((existing) => {
+      const byYt = new Map(existing.filter((r) => r.youtubeId).map((r) => [r.youtubeId as string, r]));
+      const next = [...existing];
+      for (const item of items) {
+        const hit = byYt.get(item.youtubeId);
+        if (hit) {
+          item.recordId = hit.id;
+          continue;
+        }
+        const newId = nextVideoId(next, config.channel.shortCodePrefix, state);
+        state = bumpCounter(state, newId, config.channel.shortCodePrefix);
+        const cleanTitle = sanitizeText(item.title || item.youtubeId, { maxLength: 140 });
+        const rec: VideoRecord = {
+          schemaVersion: 1,
+          id: newId,
+          status: item.privacyStatus === "public" ? "published" : "uploaded",
+          categoryId: "imported",
+          categoryLabel: "Imported",
+          storeId: "youtube",
+          storeLabel: "YouTube",
+          productName: cleanTitle,
+          slug: cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || item.youtubeId.toLowerCase(),
+          searchQuery: cleanTitle,
+          productUrl: item.youtubeUrl,
+          linkKind: "exact",
+          youtubeId: item.youtubeId,
+          youtubeUrl: item.youtubeUrl,
+          privacyStatus:
+            item.privacyStatus === "public" || item.privacyStatus === "unlisted" || item.privacyStatus === "private"
+              ? item.privacyStatus
+              : "private",
+          views: item.views ?? 0,
+          likes: item.likes ?? 0,
+          comments: item.comments ?? 0,
+          statsUnavailable: item.views === undefined,
+          notes: item.description.slice(0, 500) || undefined,
+          createdAt: item.publishedAt ?? now,
+          updatedAt: now,
+          uploadedAt: item.publishedAt ?? now,
+          lastSyncedAt: now,
+        };
+        next.push(rec);
+        byYt.set(item.youtubeId, rec);
+        item.recordId = newId;
+        imported++;
+      }
+      return { videos: next, result: undefined };
+    }, deps.videosFile);
+    if (imported > 0) saveState(state, stateFile);
+  } else {
+    const existing = loadVideos(deps.videosFile);
+    const byYt = new Map(existing.filter((r) => r.youtubeId).map((r) => [r.youtubeId as string, r]));
+    for (const item of items) {
+      item.recordId = byYt.get(item.youtubeId)?.id;
+    }
+  }
+
+  return { count: items.length, imported, videos: items };
 }
 
 /** Helper used by tests: render the bio CTA for a config + code. */

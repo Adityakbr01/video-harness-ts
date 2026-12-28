@@ -30,7 +30,12 @@ import {
 } from "../modules/affiliate/service";
 import { atomicWriteJson, loadVideos } from "../modules/storage/videos";
 import { validateMediaFile } from "../modules/youtube/media";
-import { getChannelStats, syncYoutubeStats, uploadShort } from "../modules/youtube/service";
+import {
+  getChannelStats,
+  listChannelVideos,
+  syncYoutubeStats,
+  uploadShort,
+} from "../modules/youtube/service";
 import { syncBioPage } from "../modules/bio-sync/bioSync";
 import { HarnessError, isHarnessError } from "../utils/errors";
 import { redactSecrets } from "../utils/sanitize";
@@ -305,6 +310,24 @@ export function createServer(): McpServer {
     {},
     READ_ONLY_REMOTE,
     () => getChannelStats()
+  );
+
+  addTool(
+    server,
+    "list_channel_videos",
+    "List & import existing YouTube channel videos",
+    "Fetch existing videos directly from the authorized YouTube channel's uploads playlist " +
+      "(title, description, privacy, views, likes, comments). Set importMissing=true to auto-import " +
+      "them into data/videos.json so dedup, stats sync, and research work immediately.",
+    {
+      maxResults: z.number().int().min(1).max(50).optional().describe("Max videos to fetch (default 25)"),
+      importMissing: z
+        .boolean()
+        .optional()
+        .describe("If true, auto-import missing videos into data/videos.json"),
+    },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    (args) => listChannelVideos(args)
   );
 
   addTool(
