@@ -218,8 +218,44 @@ if [ "$START_DASHBOARD" -eq 1 ] && command -v hermes >/dev/null 2>&1; then
     echo "================================================================"
   else
     echo "==> Existing Hermes Dashboard auth detected (preserved)."
-    echo "    See docs/DASHBOARD_LOGIN.md to view or reset your password."
   fi
+
+  # Always save/update local backup credentials file on VPS (chmod 600, gitignored).
+  ACCESS_FILE="$APP_DIR/data/DASHBOARD_ACCESS.txt"
+  BACKUP_USER="${DASH_USER:-$(grep '^HERMES_DASHBOARD_BASIC_AUTH_USERNAME=' "$HERMES_ENV" 2>/dev/null | cut -d= -f2- || echo "admin")}"
+  BACKUP_PASS="${GENERATED_PW:-$(grep '^HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=' "$HERMES_ENV" 2>/dev/null | cut -d= -f2- || echo "<hashed in ~/.hermes/config.yaml — reset with: hermes dashboard password>")}"
+  mkdir -p "$APP_DIR/data"
+  cat > "$ACCESS_FILE" <<EOF
+================================================================
+  HERMES WEB DASHBOARD ACCESS BACKUP (KEEP PRIVATE - chmod 600)
+================================================================
+URL:      http://${VPS_IP}:${DASH_PORT}
+Username: ${BACKUP_USER}
+Password: ${BACKUP_PASS}
+
+Change / reset password anytime:
+  hermes dashboard password --username ${BACKUP_USER}
+  sudo systemctl restart hermes-dashboard
+
+Manage service:
+  sudo systemctl status hermes-dashboard
+  sudo systemctl restart hermes-dashboard
+  sudo systemctl stop hermes-dashboard
+
+SSH tunnel alternative (no open port required):
+  ssh -L ${DASH_PORT}:127.0.0.1:${DASH_PORT} $(id -un)@${VPS_IP}
+  Then open: http://127.0.0.1:${DASH_PORT}
+EOF
+  chmod 600 "$ACCESS_FILE"
+  echo ""
+  echo "================================================================"
+  echo "  HERMES DASHBOARD ACCESS SAVED TO:"
+  echo "    ${ACCESS_FILE}"
+  echo "  View anytime on VPS:  cat ${ACCESS_FILE}"
+  echo "  URL:      http://${VPS_IP}:${DASH_PORT}"
+  echo "  Username: ${BACKUP_USER}"
+  echo "  Password: ${BACKUP_PASS}"
+  echo "================================================================"
 
   # Open OS firewall port (firewalld on Oracle Linux/RHEL, ufw on Ubuntu if active).
   if command -v firewall-cmd >/dev/null 2>&1 && sudo systemctl is-active --quiet firewalld 2>/dev/null; then

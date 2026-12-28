@@ -4,8 +4,9 @@ Generic, **MIT-licensed** short-form affiliate video automation kit written in
 **strict TypeScript** as the deterministic **MCP tool layer** for the official
 **Hermes Agent (Nous Research)**.
 
-- **Hermes Agent is the actual bot:** Telegram chat, media intake, product research, prompts, multi-key pooling, provider fallback, cron scheduling, memory, and the built-in Web Dashboard (`http://<VPS_IP>:9119`).
-- **`open-video-harness` is strictly deterministic I/O:** 15 typed MCP tools over stdio (`dist/mcp/server.js`) — no standalone bot, no cron daemon, no LLM router, no duplicate GUI, and no hardcoded brands.
+- **GUI-first for non-technical users:** Manage everything from your browser — daily settings, chat, MCP, skills, and single keys in **Hermes Dashboard (`:9119`)**, plus an on-demand **drag-and-drop `.env` & multi-key provider GUI (`npm run env-gui`, `0 MB` idle RAM, no extra firewall port)**.
+- **Hermes Agent is the actual bot:** Telegram chat, media intake, product research, prompts, multi-key pooling, provider fallback, cron scheduling, memory, and the built-in Web Dashboard.
+- **`open-video-harness` is strictly deterministic I/O:** 15 typed MCP tools over stdio (`dist/mcp/server.js`) — no standalone bot, no cron daemon, no LLM router, and no hardcoded brands.
 
 ```mermaid
 flowchart LR
@@ -35,8 +36,8 @@ cd ~/open-video-harness && git pull && chmod +x setup.sh && ./setup.sh --with-he
 | --- | --- |
 | [docs/QUICKSTART.md](docs/QUICKSTART.md) | Requirements, config, YouTube OAuth refresh token, bio repo, troubleshooting |
 | [docs/ORACLE_CLOUD_SETUP.md](docs/ORACLE_CLOUD_SETUP.md) | **Step-by-step screenshots** to open port `9119` on Oracle Cloud |
-| [docs/DASHBOARD_LOGIN.md](docs/DASHBOARD_LOGIN.md) | Finding/resetting Dashboard login, why no `admin`/`admin`, login troubleshooting, HTTPS |
-| [docs/ENV_MANAGEMENT.md](docs/ENV_MANAGEMENT.md) | Managing all `.env` keys in GUI + 1-click import, export, and sync |
+| [docs/DASHBOARD_LOGIN.md](docs/DASHBOARD_LOGIN.md) | **Where to find VPS URL/user/pass (`data/DASHBOARD_ACCESS.txt`)**, password reset, troubleshooting |
+| [docs/ENV_MANAGEMENT.md](docs/ENV_MANAGEMENT.md) | **1-click import of all provider multi-keys**, export, GUI Keys/Env, and 4-key rotation |
 | [docs/HERMES_INTEGRATION.md](docs/HERMES_INTEGRATION.md) | MCP registration, `config.yaml`, 15 tools, skills, Telegram media dirs |
 | [docs/CUSTOM_AFFILIATE.md](docs/CUSTOM_AFFILIATE.md) | Store URL templates, weighted categories, bio-link JSON schema |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module design, lifecycle state machine, low-RAM VPS optimizations |
@@ -54,6 +55,8 @@ cd ~/open-video-harness && git pull && chmod +x setup.sh && ./setup.sh --with-he
 
 ```bash
 npm run setup        # Interactive config & key wizard
+npm run env-gui      # On-demand .env & provider key GUI (0 MB idle RAM; auto-closes)
+npm run import:env   # 1-click CLI bulk .env import (repo + ~/.hermes/.env)
 npm run doctor       # Validate config, data, ffprobe, and env presence
 npm test             # Run unit & integration test suite
 npm run verify:mcp   # Smoke-test MCP stdio handshake and all 15 tools

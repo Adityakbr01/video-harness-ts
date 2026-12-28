@@ -358,11 +358,19 @@ async function main(): Promise<void> {
   const importEnvArg = getArgValue("--import-env");
   if (importEnvArg) {
     const res = importEnvFile(importEnvArg, envPath, skipHermes ? undefined : hermesEnvPath);
+    const all = new Set([...res.targetKeys, ...res.hermesKeys]);
+    const count = (prefix: string) => [...all].filter((k) => k.startsWith(prefix)).length;
     console.log(
       `[ok] Imported ${res.targetKeys.length} key(s) into ${envPath}` +
         (res.hermesKeys.length ? ` and ${res.hermesKeys.length} key(s) into ${hermesEnvPath}` : "") +
         " (values hidden, chmod 600)."
     );
+    console.log(
+      `     Providers: groq ${count("GROQ_API_KEY_")}/4, gemini ${count("GEMINI_API_KEY_")}/4, ` +
+        `openrouter ${count("OPENROUTER_API_KEY_")}/4, youtube ${count("YT_")}/3, telegram ${count("TELEGRAM_")}/2`
+    );
+    console.log("     View/edit in Hermes Dashboard -> Keys/Env tab.");
+    console.log("     To enable 4-key rotation in Hermes, run: hermes auth add groq | gemini | openrouter");
     return;
   }
   const exportEnvArg = getArgValue("--export-env");

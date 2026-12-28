@@ -29,4 +29,5 @@ data/.*.lock
 data/*.bak
 data/state.json
 data/videos.json
+data/DASHBOARD_ACCESS.txt
 .DS_Store
