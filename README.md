@@ -72,8 +72,12 @@ chmod +x setup.sh
 Individual commands:
 
 ```bash
-npm run setup                                            # Re-run interactive wizard
-hermes dashboard --port 9119                             # Local built-in Web GUI
+npm run setup                                            # Interactive wizard (channel, keys, Hermes Dashboard auth)
+npm run setup -- --sync-hermes-env --non-interactive     # Sync all .env keys -> ~/.hermes/.env (editable in Hermes Dashboard GUI!)
+npm run setup -- --import-env /path/to/keys.env          # 1-click import .env into repo + Hermes Dashboard
+npm run setup -- --export-env ./backup.env               # 1-click full backup (chmod 600)
+npm run setup -- --export-env ./template.env --redacted  # 1-click redacted template export (safe to share)
+hermes dashboard --port 9119                             # Local built-in Web GUI (Keys/Env tab edits ALL synced keys!)
 hermes dashboard --host 0.0.0.0 --port 9119 --no-open    # VPS IP Web GUI (auth required)
 hermes dashboard --status                                # Check status / --stop to stop
 npm run doctor

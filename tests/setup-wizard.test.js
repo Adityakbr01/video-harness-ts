@@ -5,6 +5,8 @@ const os = require("node:os");
 const path = require("node:path");
 
 const {
+  exportEnvFile,
+  importEnvFile,
   mergeHermesConfigYaml,
   registerHermesLocal,
   syncEnvKeysToHermes,
@@ -78,6 +80,32 @@ describe("Setup wizard (.env & Hermes config merge)", () => {
     assert.ok(out.includes("KEEP_ME=yes"));
     assert.ok(out.includes("GROQ_API_KEY_1=fake-g1"));
     assert.ok(!out.includes("UNRELATED="));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("supports 1-click .env import and redacted/full export with allowlist", () => {
+    const dir = makeTempDir();
+    const importSrc = path.join(dir, "import.env");
+    const targetEnv = path.join(dir, "target.env");
+    const hermesEnv = path.join(dir, "hermes.env");
+    const expRedacted = path.join(dir, "template.env");
+    const expFull = path.join(dir, "backup.env");
+
+    fs.writeFileSync(
+      importSrc,
+      "GROQ_API_KEY_1=fake-g1\nYT_CLIENT_ID=fake-yt\nIGNORED=nope\n",
+      "utf8"
+    );
+    const imp = importEnvFile(importSrc, targetEnv, hermesEnv);
+    assert.deepEqual(imp.targetKeys.sort(), ["GROQ_API_KEY_1", "YT_CLIENT_ID"]);
+    assert.deepEqual(imp.hermesKeys.sort(), ["GROQ_API_KEY_1", "YT_CLIENT_ID"]);
+
+    const redKeys = exportEnvFile(targetEnv, expRedacted, { redacted: true });
+    assert.equal(redKeys.length, 2);
+    assert.ok(!fs.readFileSync(expRedacted, "utf8").includes("fake-g1"));
+
+    exportEnvFile(targetEnv, expFull, { redacted: false });
+    assert.ok(fs.readFileSync(expFull, "utf8").includes("GROQ_API_KEY_1=fake-g1"));
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });

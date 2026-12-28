@@ -275,6 +275,73 @@ export function syncEnvKeysToHermes(
   return updateEnvFile(hermesEnvFile, updates);
 }
 
+/**
+ * 1-click import of an existing .env file into repo .env (and optionally ~/.hermes/.env).
+ * Only allowed keys are imported; blank values are skipped; never prints secret values.
+ */
+export function importEnvFile(
+  importPath: string,
+  targetEnvFile: string,
+  hermesEnvFile?: string
+): { targetKeys: string[]; hermesKeys: string[] } {
+  const absImport = path.resolve(importPath);
+  if (!fs.existsSync(absImport)) {
+    throw new Error(`Import .env file not found: ${absImport}`);
+  }
+  const parsed: Record<string, string> = {};
+  for (const line of fs.readFileSync(absImport, "utf8").split(/\r?\n/)) {
+    const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
+    if (!m || !m[1] || !ALLOWED_ENV_WRITE_KEYS.has(m[1])) continue;
+    const rawVal = (m[2] ?? "").trim().replace(/^["']|["']$/g, "");
+    if (rawVal.length > 0) parsed[m[1]] = rawVal;
+  }
+  const targetKeys = updateEnvFile(targetEnvFile, parsed);
+  const hermesKeys = hermesEnvFile ? updateEnvFile(hermesEnvFile, parsed) : [];
+  return { targetKeys, hermesKeys };
+}
+
+/**
+ * 1-click export of allowed .env keys to a backup file (chmod 600).
+ * Set redacted=true to emit key names with blank values (safe template share).
+ */
+export function exportEnvFile(
+  sourceEnvFile: string,
+  outputPath: string,
+  opts: { redacted?: boolean } = {}
+): string[] {
+  if (!fs.existsSync(sourceEnvFile)) {
+    throw new Error(`Source .env file not found: ${sourceEnvFile}`);
+  }
+  const absOut = path.resolve(outputPath);
+  fs.mkdirSync(path.dirname(absOut), { recursive: true });
+  const linesOut: string[] = [
+    opts.redacted
+      ? "# open-video-harness redacted .env template (safe to share)"
+      : "# open-video-harness .env backup (KEEP PRIVATE — chmod 600)",
+  ];
+  const keys: string[] = [];
+  for (const line of fs.readFileSync(sourceEnvFile, "utf8").split(/\r?\n/)) {
+    const m = /^([A-Z0-9_]+)=(.*)$/.exec(line);
+    if (!m || !m[1] || !ALLOWED_ENV_WRITE_KEYS.has(m[1])) continue;
+    keys.push(m[1]);
+    linesOut.push(opts.redacted ? `${m[1]}=` : `${m[1]}=${(m[2] ?? "").trim()}`);
+  }
+  fs.writeFileSync(absOut, linesOut.join("\n") + "\n", { encoding: "utf8", mode: 0o600 });
+  if (process.platform !== "win32") {
+    try {
+      fs.chmodSync(absOut, 0o600);
+    } catch {
+      /* ignore */
+    }
+  }
+  return keys;
+}
+
+function getArgValue(flag: string): string | undefined {
+  const idx = process.argv.indexOf(flag);
+  return idx !== -1 && process.argv[idx + 1] ? process.argv[idx + 1] : undefined;
+}
+
 async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));
   const nonInteractive = args.has("--non-interactive") || !process.stdin.isTTY;
@@ -284,6 +351,32 @@ async function main(): Promise<void> {
   const envPath = PATHS.envFile;
   const configPath = PATHS.projectConfig;
   const exampleConfigPath = path.join(root, "project.config.example.json");
+  const hermesHome = process.env.HERMES_HOME || path.join(os.homedir(), ".hermes");
+  const hermesEnvPath = path.join(hermesHome, ".env");
+
+  // One-shot CLI flags for 1-click import/export/sync
+  const importEnvArg = getArgValue("--import-env");
+  if (importEnvArg) {
+    const res = importEnvFile(importEnvArg, envPath, skipHermes ? undefined : hermesEnvPath);
+    console.log(
+      `[ok] Imported ${res.targetKeys.length} key(s) into ${envPath}` +
+        (res.hermesKeys.length ? ` and ${res.hermesKeys.length} key(s) into ${hermesEnvPath}` : "") +
+        " (values hidden, chmod 600)."
+    );
+    return;
+  }
+  const exportEnvArg = getArgValue("--export-env");
+  if (exportEnvArg) {
+    const redacted = args.has("--redacted");
+    const keys = exportEnvFile(envPath, exportEnvArg, { redacted });
+    console.log(`[ok] Exported ${keys.length} key(s) to ${path.resolve(exportEnvArg)} (redacted=${redacted}, chmod 600).`);
+    return;
+  }
+  if (syncHermesEnv && nonInteractive) {
+    const synced = syncEnvKeysToHermes(envPath, hermesEnvPath);
+    console.log(`[ok] Synced ${synced.length} key(s) to ${hermesEnvPath} (values hidden, chmod 600).`);
+    return;
+  }
 
   fs.mkdirSync(PATHS.dataDir, { recursive: true });
   fs.mkdirSync(PATHS.tmpDir, { recursive: true });
@@ -366,13 +459,11 @@ async function main(): Promise<void> {
 
     // 3. Auto-register Hermes MCP server, skill & official Hermes Dashboard Basic Auth
     if (!skipHermes) {
-      const hermesHome = process.env.HERMES_HOME || path.join(os.homedir(), ".hermes");
       const res = registerHermesLocal(hermesHome, root);
       console.log(`[ok] Hermes MCP registered in ${res.configPath}`);
       if (res.backupPath) console.log(`[ok] Backed up previous Hermes config to ${res.backupPath}`);
       console.log(`[ok] Hermes skill ready at ${res.skillPath}`);
 
-      const hermesEnvPath = path.join(hermesHome, ".env");
       let shouldSyncEnv = syncHermesEnv;
       if (!shouldSyncEnv && !nonInteractive && fs.existsSync(envPath)) {
         shouldSyncEnv =

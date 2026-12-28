@@ -68,6 +68,27 @@ if command -v apt-get >/dev/null 2>&1; then
     sudo apt-get install -y nodejs
     rm -f "$tmp_nodesource"
   fi
+elif command -v dnf >/dev/null 2>&1; then
+  missing=()
+  for pkg in git curl jq; do
+    command -v "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+  done
+  if [ "${#missing[@]}" -gt 0 ]; then
+    echo "==> Installing missing packages via dnf: ${missing[*]}"
+    sudo dnf install -y "${missing[@]}"
+  fi
+  if ! command -v node >/dev/null 2>&1 || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
+    echo "==> Installing Node.js 24 LTS via NodeSource (dnf)"
+    tmp_nodesource="$(mktemp)"
+    trap 'rm -f "$tmp_nodesource"' EXIT
+    curl -fsSL https://rpm.nodesource.com/setup_24.x -o "$tmp_nodesource"
+    sudo bash "$tmp_nodesource"
+    sudo dnf install -y nodejs
+    rm -f "$tmp_nodesource"
+  fi
+  if ! command -v ffmpeg >/dev/null 2>&1; then
+    echo "NOTE: ffmpeg not found. Install EPEL/RPM Fusion if you want ffprobe duration/aspect checks." >&2
+  fi
 fi
 
 if ! command -v node >/dev/null 2>&1; then
