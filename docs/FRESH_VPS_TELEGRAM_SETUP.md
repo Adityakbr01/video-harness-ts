@@ -30,7 +30,7 @@ git clone <your-fork-url> ~/open-video-harness && cd ~/open-video-harness && chm
 
 What `./setup.sh --with-hermes` does automatically:
 1. Installs missing packages (`git`, `curl`, `jq`, `tar`, `openssl`, **Node.js 24 LTS**; `ffmpeg` on Ubuntu — Hermes v1.1+ bundles `ffmpeg`).
-2. Installs dependencies (`npm ci`), typechecks, builds `dist/`, runs all unit tests, and verifies the 15-tool MCP server.
+2. Installs dependencies (`npm ci`), typechecks, builds `dist/`, runs all unit tests, and verifies the 17-tool MCP server.
 3. Installs official **Hermes Agent** (if missing).
 4. Runs the guided wizard to ask for:
    - Your **Channel Name**, **Handle**, **Niche**, **Bio URL**, and default privacy (`private`).

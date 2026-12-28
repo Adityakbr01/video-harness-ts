@@ -6,10 +6,16 @@
  *
  * Start: node dist/mcp/server.js
  */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import dotenv from "dotenv";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z, type ZodRawShape } from "zod";
-import { loadProjectConfig } from "../config/project";
+import { ALLOWED_ENV_WRITE_KEYS, deleteEnvKey, updateEnvFile } from "../cli/setup-wizard";
+import { PATHS } from "../config/paths";
+import { loadProjectConfig, parseProjectConfig } from "../config/project";
 import {
   buildAffiliateUrl,
   checkDuplicate,
@@ -22,11 +28,11 @@ import {
   reconcileOperation,
   recordIdea,
 } from "../modules/affiliate/service";
-import { loadVideos } from "../modules/storage/videos";
+import { atomicWriteJson, loadVideos } from "../modules/storage/videos";
 import { validateMediaFile } from "../modules/youtube/media";
 import { getChannelStats, syncYoutubeStats, uploadShort } from "../modules/youtube/service";
 import { syncBioPage } from "../modules/bio-sync/bioSync";
-import { isHarnessError } from "../utils/errors";
+import { HarnessError, isHarnessError } from "../utils/errors";
 import { redactSecrets } from "../utils/sanitize";
 
 const SERVER_NAME = "open-video-harness";
@@ -355,6 +361,274 @@ export function createServer(): McpServer {
     {},
     READ_ONLY,
     () => getCriticEligibility()
+  );
+
+  const SENSITIVE_LOCK_KEYS = new Set([
+    "TELEGRAM_BOT_TOKEN",
+    "TELEGRAM_CHAT_ID",
+    "YT_REFRESH_TOKEN",
+  ]);
+  const ENV_GROUPS: Record<string, string[]> = {
+    groq: ["GROQ_API_KEY_1", "GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"],
+    gemini: ["GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4"],
+    openrouter: [
+      "OPENROUTER_API_KEY_1",
+      "OPENROUTER_API_KEY_2",
+      "OPENROUTER_API_KEY_3",
+      "OPENROUTER_API_KEY_4",
+    ],
+    youtube: ["YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN"],
+    telegram: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"],
+    amazonTags: ["AMAZON_IN_TAG", "AMAZON_US_TAG"],
+    bio: ["BIO_REPO_DIR", "BIO_PRODUCTS_FILE", "BIO_GIT_REMOTE", "BIO_GIT_BRANCH"],
+  };
+
+  addTool(
+    server,
+    "manage_env_keys",
+    "Manage API keys and env vars (CRUD)",
+    "List, set/update, or delete allowlisted keys (GROQ_API_KEY_1..4, GEMINI_API_KEY_1..4, " +
+      "OPENROUTER_API_KEY_1..4, YT_*, TELEGRAM_*, AMAZON_*_TAG, BIO_*). Writes chmod 600 to both " +
+      "repo .env and ~/.hermes/.env. NEVER echoes secret values. Changing TELEGRAM_* or " +
+      "YT_REFRESH_TOKEN requires confirmSensitive=true.",
+    {
+      action: z.enum(["list", "set", "delete"]).describe("CRUD operation"),
+      key: z.string().optional().describe("Allowlisted env key name (required for set/delete)"),
+      value: z.string().optional().describe("New secret/config value (required for set; never echoed)"),
+      confirmSensitive: z
+        .boolean()
+        .optional()
+        .describe("Required true when updating/deleting TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, or YT_REFRESH_TOKEN"),
+    },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    (args) => {
+      const hermesHome = process.env.HERMES_HOME || path.join(os.homedir(), ".hermes");
+      const hermesEnvPath = path.join(hermesHome, ".env");
+      const repoEnvPath = PATHS.envFile;
+
+      if (args.action === "list") {
+        const readFileMap = (p: string) =>
+          fs.existsSync(p) ? dotenv.parse(fs.readFileSync(p)) : {};
+        const repoMap = readFileMap(repoEnvPath);
+        const hermesMap = readFileMap(hermesEnvPath);
+        const isSet = (k: string) =>
+          ((process.env[k] ?? "").trim().length > 0) ||
+          ((repoMap[k] ?? "").trim().length > 0) ||
+          ((hermesMap[k] ?? "").trim().length > 0);
+        const groups: Record<string, { count: string; keys: Array<{ key: string; status: "set" | "empty" }> }> = {};
+        for (const [group, keys] of Object.entries(ENV_GROUPS)) {
+          const items = keys.map((key) => ({ key, status: isSet(key) ? ("set" as const) : ("empty" as const) }));
+          const setCount = items.filter((i) => i.status === "set").length;
+          groups[group] = { count: `${setCount}/${keys.length}`, keys: items };
+        }
+        return {
+          action: "list",
+          groups,
+          securityNote: "Values are never displayed. Delete Telegram messages that contained keys after updating.",
+        };
+      }
+
+      const key = (args.key ?? "").trim();
+      if (!key || !ALLOWED_ENV_WRITE_KEYS.has(key)) {
+        throw new HarnessError(
+          "CONFIG_INVALID",
+          `Key "${key || "(empty)"}" is not allowed. Allowed keys: ${[...ALLOWED_ENV_WRITE_KEYS].join(", ")}`
+        );
+      }
+      if (SENSITIVE_LOCK_KEYS.has(key) && !args.confirmSensitive) {
+        throw new HarnessError(
+          "APPROVAL_REQUIRED",
+          `Updating or deleting ${key} can disconnect Telegram or YouTube OAuth. Ask the user to confirm and pass confirmSensitive=true.`
+        );
+      }
+      const needsGatewayRestart =
+        key.startsWith("TELEGRAM_") ||
+        key.startsWith("GROQ_") ||
+        key.startsWith("GEMINI_") ||
+        key.startsWith("OPENROUTER_");
+
+      if (args.action === "set") {
+        const val = args.value ?? "";
+        if (/[\r\n]/.test(val) || !val.trim()) {
+          throw new HarnessError("CONFIG_INVALID", "value must be a non-empty single line string.");
+        }
+        const cleaned = val.trim();
+        updateEnvFile(repoEnvPath, { [key]: cleaned });
+        let syncedToHermes = false;
+        if (fs.existsSync(hermesHome) || path.resolve(hermesEnvPath) !== path.resolve(repoEnvPath)) {
+          try {
+            updateEnvFile(hermesEnvPath, { [key]: cleaned });
+            syncedToHermes = true;
+          } catch {
+            syncedToHermes = false;
+          }
+        }
+        process.env[key] = cleaned;
+        return {
+          action: "set",
+          key,
+          status: "set",
+          syncedToHermes,
+          restartRequiredForGateway: needsGatewayRestart,
+          securityNote: "Secret value stored (chmod 600) and never echoed. Delete the chat message containing the key.",
+        };
+      }
+
+      // delete
+      const removedRepo = deleteEnvKey(repoEnvPath, key);
+      const removedHermes = deleteEnvKey(hermesEnvPath, key);
+      delete process.env[key];
+      return {
+        action: "delete",
+        key,
+        status: "empty",
+        removedFromRepoEnv: removedRepo,
+        removedFromHermesEnv: removedHermes,
+        restartRequiredForGateway: needsGatewayRestart,
+      };
+    }
+  );
+
+  const EDITABLE_SETTING_KEYS = [
+    "channel.name",
+    "channel.handle",
+    "channel.niche",
+    "channel.region",
+    "channel.locale",
+    "channel.timezone",
+    "channel.currency",
+    "channel.bioUrl",
+    "channel.bioCtaTemplate",
+    "channel.disclosure",
+    "defaults.privacyStatus",
+    "defaults.dedupWindow",
+    "defaults.avoidLastCategory",
+    "defaults.includeAffiliateLinkInDescription",
+    "defaults.containsSyntheticMedia",
+    "critic.minUploadedVideos",
+    "critic.minSyncedVideos",
+    "critic.cooldownHours",
+  ] as const;
+
+  addTool(
+    server,
+    "manage_project_config",
+    "Manage categories, stores, and module settings (CRUD)",
+    "View or safely update project.config.json (categories, stores, channel info, default privacy, " +
+      "dedup window, critic thresholds). Validates full Zod schema before atomic write with backup. " +
+      "Never allows disabling policy.requireExplicitPublicApproval or expanding media.allowedDirs.",
+    {
+      action: z
+        .enum(["view", "upsert_category", "delete_category", "upsert_store", "delete_store", "update_setting"])
+        .describe("CRUD operation on project.config.json"),
+      id: z.string().optional().describe("Category or store id (for delete_category/delete_store)"),
+      category: z
+        .object({
+          id: z.string().min(1),
+          label: z.string().min(1).optional(),
+          weight: z.number().positive().optional(),
+          enabled: z.boolean().optional(),
+          stores: z.array(z.string().min(1)).min(1).optional(),
+          querySuffix: z.string().max(80).optional(),
+          avoidTerms: z.array(z.string().min(1)).optional(),
+        })
+        .optional(),
+      store: z
+        .object({
+          id: z.string().min(1),
+          label: z.string().min(1).optional(),
+          urlTemplate: z.string().url().optional(),
+          linkKind: z.enum(["search", "exact"]).optional(),
+          affiliateTagEnv: z.string().optional(),
+          allowedDomains: z.array(z.string().min(1)).optional(),
+          requireHttps: z.boolean().optional(),
+        })
+        .optional(),
+      setting: z
+        .object({
+          key: z.enum(EDITABLE_SETTING_KEYS),
+          value: z.union([z.string(), z.number(), z.boolean()]),
+        })
+        .optional(),
+      confirmSensitive: z
+        .boolean()
+        .optional()
+        .describe("Required true when changing defaults.privacyStatus to public"),
+    },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    (args) => {
+      const configPath = process.env.PROJECT_CONFIG
+        ? path.resolve(process.env.PROJECT_CONFIG)
+        : PATHS.projectConfig;
+      const current = loadProjectConfig(configPath);
+      if (args.action === "view") {
+        return {
+          action: "view",
+          channel: current.channel,
+          defaults: current.defaults,
+          policy: current.policy,
+          critic: current.critic,
+          categories: current.categories,
+          stores: current.stores,
+          editableSettings: EDITABLE_SETTING_KEYS,
+        };
+      }
+
+      const draft = JSON.parse(JSON.stringify(current));
+      if (args.action === "upsert_category") {
+        if (!args.category) throw new HarnessError("CONFIG_INVALID", "category object is required.");
+        const idx = draft.categories.findIndex((c: { id: string }) => c.id === args.category!.id);
+        if (idx >= 0) {
+          draft.categories[idx] = { ...draft.categories[idx], ...args.category };
+        } else {
+          draft.categories.push(args.category);
+        }
+      } else if (args.action === "delete_category") {
+        if (!args.id) throw new HarnessError("CONFIG_INVALID", "id is required.");
+        const next = draft.categories.filter((c: { id: string }) => c.id !== args.id);
+        if (next.length === draft.categories.length) {
+          throw new HarnessError("CONFIG_INVALID", `Category "${args.id}" not found.`);
+        }
+        draft.categories = next;
+      } else if (args.action === "upsert_store") {
+        if (!args.store) throw new HarnessError("CONFIG_INVALID", "store object is required.");
+        const { id, ...rest } = args.store;
+        draft.stores[id] = { ...(draft.stores[id] ?? {}), ...rest };
+      } else if (args.action === "delete_store") {
+        if (!args.id || !draft.stores[args.id]) {
+          throw new HarnessError("CONFIG_INVALID", `Store "${args.id ?? ""}" not found.`);
+        }
+        delete draft.stores[args.id];
+      } else if (args.action === "update_setting") {
+        if (!args.setting) throw new HarnessError("CONFIG_INVALID", "setting object is required.");
+        if (
+          args.setting.key === "defaults.privacyStatus" &&
+          args.setting.value === "public" &&
+          !args.confirmSensitive
+        ) {
+          throw new HarnessError(
+            "APPROVAL_REQUIRED",
+            "Changing default upload privacy to public requires confirmSensitive=true."
+          );
+        }
+        const [section, field] = args.setting.key.split(".");
+        if (!section || !field || !(section in draft)) {
+          throw new HarnessError("CONFIG_INVALID", `Unsupported setting key: ${args.setting.key}`);
+        }
+        draft[section][field] = args.setting.value;
+      }
+
+      const validated = parseProjectConfig(draft, path.basename(configPath));
+      atomicWriteJson(configPath, validated, { backup: true });
+      return {
+        action: args.action,
+        saved: true,
+        categoryCount: validated.categories.length,
+        enabledCategoryCount: validated.categories.filter((c) => c.enabled).length,
+        storeCount: Object.keys(validated.stores).length,
+        defaultPrivacyStatus: validated.defaults.privacyStatus,
+      };
+    }
   );
 
   return server;

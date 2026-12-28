@@ -78,7 +78,7 @@ cp -r hermes/skills/shorts-affiliate ~/.hermes/skills/
 Copy `hermes/SOUL.md.example` into your Hermes agent's `SOUL.md` (or its persona
 file) and fill in the placeholders. Do not copy secrets into `SOUL.md`.
 
-## 5. Tools exposed (15)
+## 5. Tools exposed (17)
 
 | Tool | Purpose | Needs `.env` |
 | --- | --- | --- |
@@ -97,6 +97,8 @@ file) and fill in the placeholders. Do not copy secrets into `SOUL.md`.
 | `get_pending_operations` | List in-progress, unknown, `bio_pending`, failed records | no |
 | `reconcile_operation` | Explicitly resolve ambiguous/failed records | no |
 | `get_critic_eligibility` | Deterministic 5d/10d/30d critic guard + cooldown | no |
+| `manage_env_keys` | CRUD (`list`/`set`/`delete`) for allowlisted keys in `.env` & `~/.hermes/.env` (never echoes values) | no |
+| `manage_project_config` | CRUD for categories, stores, channel info & defaults in `project.config.json` (Zod validated + backup) | no |
 
 ### Telegram media cache paths
 

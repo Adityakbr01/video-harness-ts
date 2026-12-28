@@ -15,7 +15,7 @@ import readline from "node:readline";
 import { PATHS } from "../config/paths";
 import { atomicWriteJson } from "../modules/storage/videos";
 
-const ALLOWED_ENV_WRITE_KEYS = new Set([
+export const ALLOWED_ENV_WRITE_KEYS = new Set([
   "YT_CLIENT_ID",
   "YT_CLIENT_SECRET",
   "YT_REFRESH_TOKEN",
@@ -40,6 +40,24 @@ const ALLOWED_ENV_WRITE_KEYS = new Set([
   "AMAZON_IN_TAG",
   "AMAZON_US_TAG",
 ]);
+
+/** Remove an allowlisted key line from a .env file without touching unrelated lines. */
+export function deleteEnvKey(envFilePath: string, key: string): boolean {
+  if (!ALLOWED_ENV_WRITE_KEYS.has(key) || !fs.existsSync(envFilePath)) return false;
+  const lines = fs.readFileSync(envFilePath, "utf8").split(/\r?\n/);
+  const filtered = lines.filter((line) => !new RegExp(`^${key}=`).test(line));
+  if (filtered.length === lines.length) return false;
+  const content = filtered.join("\n").replace(/\n+$/, "") + "\n";
+  fs.writeFileSync(envFilePath, content, { encoding: "utf8", mode: 0o600 });
+  if (process.platform !== "win32") {
+    try {
+      fs.chmodSync(envFilePath, 0o600);
+    } catch {
+      /* ignore */
+    }
+  }
+  return true;
+}
 
 /** Merge key updates into a .env file without clobbering unrelated keys or comments. */
 export function updateEnvFile(

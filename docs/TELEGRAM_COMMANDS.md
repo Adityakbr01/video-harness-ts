@@ -70,16 +70,48 @@ Send any of these messages:
 
 ---
 
-## 5. Managing Models, Providers & Cron From Telegram
+## 5. Full CRUD Control From Telegram (Keys, Modules, Categories & Models)
+
+You can manage **keys, categories, affiliate stores, module defaults, and YouTube settings** right from Telegram via natural language (backed by deterministic MCP tools `manage_env_keys` and `manage_project_config`):
+
+### A. API Keys & Env CRUD (`manage_env_keys`)
+
+Covers all allowlisted keys: `GROQ_API_KEY_1..4`, `GEMINI_API_KEY_1..4`, `OPENROUTER_API_KEY_1..4`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `AMAZON_IN_TAG`, `AMAZON_US_TAG`, `BIO_REPO_DIR`, `BIO_PRODUCTS_FILE`, `BIO_GIT_REMOTE`, `BIO_GIT_BRANCH`.
+
+- **View all key statuses (safe — never prints values):**
+  > Show all my API key statuses (youtube, groq, gemini, openrouter, telegram, amazon tags, bio).
+- **Add / Update any key:**
+  > Set `AMAZON_IN_TAG` to `yourtag-21`
+  > Update `GROQ_API_KEY_2` to `<your-key>`
+- **Delete / Clear any key:**
+  > Delete `AMAZON_US_TAG`
+  > Clear `OPENROUTER_API_KEY_4`
+- **Safety lock:** Changing or deleting `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, or `YT_REFRESH_TOKEN` requires you to confirm first so a typo never locks you out.
+
+> **Important Security Tip:** When you paste a secret key into Telegram, **delete that message immediately** after Hermes confirms it's saved (it is written `chmod 600` to both `~/open-video-harness/.env` and `~/.hermes/.env` and never echoed back). For maximum safety on bulk changes, use `npm run setup` or `npm run import:env`.
+
+### B. YouTube, Categories, Stores & Module CRUD (`manage_project_config`)
+
+- **View full config & active modules:**
+  > View my project config, categories, stores, and YouTube defaults.
+- **Enable / Disable / Reweight a category:**
+  > Disable category `beauty` / Set weight of `tech` category to `40`.
+- **Add / Edit / Delete a category:**
+  > Add category `fitness` with label `Fitness Gear`, weight `20`, store `amazon_in`.
+- **Add / Edit / Delete an affiliate store:**
+  > Add store `my_shop` with HTTPS template `https://example.com/search?q={{query}}`.
+- **Change channel or YouTube defaults:**
+  > Set `defaults.dedupWindow` to `30` / Set `defaults.privacyStatus` to `private` (switching default to `public` asks confirmation first).
+
+### C. Models, Provider Rotation & Cron
 
 - **Check active setup:**
   > Run `get_project_status` and tell me my next short code and which integrations are configured.
-- **Switch model / check fallback (natural language or SSH once):**
-  - *SSH one-liners:*
-    - `hermes config set model.default gemini-3.1-flash-lite`
-    - `hermes auth add groq` / `gemini` / `openrouter`
-    - `hermes fallback add`
-    - `hermes gateway restart`
+- **Switch model / check fallback (SSH once for native Hermes pool rotation):**
+  - `hermes config set model.default gemini-3.1-flash-lite`
+  - `hermes auth add groq` / `gemini` / `openrouter`
+  - `hermes fallback add`
+  - `hermes gateway restart`
 - **Cron schedules (already created by `setup.sh`):**
   - **`ovh-daily-idea`** (`0 9 * * *`) — Daily idea + script + video prompt sent to Telegram (no upload)
   - **`ovh-daily-stats`** (`0 22 * * *`) — Daily stats sync + pending ops report
@@ -88,6 +120,7 @@ Send any of these messages:
 
 ---
 
-## 6. Security Rule: API Keys & Secrets
+## 6. Security Rule Summary
 
-**Never paste raw API keys, OAuth secrets, or passwords into Telegram chat** (messages go through your LLM provider and session transcripts). Update or import keys via `npm run setup` or `npm run import:env` — see [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md).
+- **Never** leave raw API keys, OAuth secrets, or passwords sitting in Telegram chat history — delete the message immediately after `manage_env_keys` confirms it was saved.
+- Prefer `npm run setup` or `npm run import:env` whenever rotating keys in bulk — see [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md).

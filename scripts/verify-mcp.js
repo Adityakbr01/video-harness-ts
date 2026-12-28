@@ -23,6 +23,8 @@ const EXPECTED_TOOLS = [
   "get_pending_operations",
   "reconcile_operation",
   "get_critic_eligibility",
+  "manage_env_keys",
+  "manage_project_config",
 ];
 
 // Use an isolated temp root with the example config so tests never touch real data or .env.
@@ -138,13 +140,37 @@ child.stdout.on("data", (d) => {
         console.error("Expected CONFIG_INVALID errorCode, got:", errBody);
         cleanup(1);
       }
+      send({
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: { name: "manage_env_keys", arguments: { action: "list" } },
+      });
+    } else if (msg.id === 5) {
+      const envBody = JSON.parse(msg.result?.content?.[0]?.text || "{}");
+      if (envBody.action !== "list" || envBody.groups?.groq?.count !== "0/4") {
+        console.error("Unexpected manage_env_keys list response:", envBody);
+        cleanup(1);
+      }
+      send({
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: { name: "manage_project_config", arguments: { action: "view" } },
+      });
+    } else if (msg.id === 6) {
+      const cfgBody = JSON.parse(msg.result?.content?.[0]?.text || "{}");
+      if (cfgBody.action !== "view" || !Array.isArray(cfgBody.categories)) {
+        console.error("Unexpected manage_project_config view response:", cfgBody);
+        cleanup(1);
+      }
       clearTimeout(timer);
       if (nonJsonLines.length > 0) {
         console.error("STDOUT pollution detected:", nonJsonLines);
         cleanup(1);
       }
       console.log(
-        `MCP smoke PASS: ${EXPECTED_TOOLS.length} tools listed, status call ok, error handling ok, 0 stdout pollution.`
+        `MCP smoke PASS: ${EXPECTED_TOOLS.length} tools listed, status/env/config calls ok, error handling ok, 0 stdout pollution.`
       );
       cleanup(0);
     }

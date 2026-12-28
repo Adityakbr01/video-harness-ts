@@ -4,7 +4,16 @@ This project is **100% Telegram-first** (no Web Dashboard, no `env-gui` server, 
 
 > **Security rule:** Never commit `.env` or share keys publicly. Keep `chmod 600` on `.env` and `~/.hermes/.env`.
 
-## 1. Interactive Setup Wizard (Easiest — Masked Prompts)
+## 1. Manage Keys Directly From Telegram (CRUD)
+
+Ask your Hermes bot in Telegram (uses `manage_env_keys` — **never echoes values**, saves `chmod 600` to both `.env` and `~/.hermes/.env`):
+
+- **View:** `Show all my API key statuses`
+- **Add / Update:** `Set AMAZON_IN_TAG to yourtag-21` or `Update GROQ_API_KEY_1 to <key>`
+- **Delete:** `Delete AMAZON_US_TAG`
+- Always **delete the Telegram message** containing a secret key after confirmation.
+
+## 2. Interactive Setup Wizard (Safest — Masked Prompts)
 
 ```bash
 cd ~/open-video-harness && npm run setup
@@ -13,7 +22,7 @@ cd ~/open-video-harness && npm run setup
 - Asks for each key with **hidden/masked input** (press Enter to keep existing values).
 - Updates **both** `~/open-video-harness/.env` and `~/.hermes/.env` (`chmod 600`).
 
-## 2. 1-Click Bulk Import (All Providers At Once)
+## 3. 1-Click Bulk Import (All Providers At Once)
 
 Save your keys to a temporary file (`nano ~/keys.env`), then run:
 
@@ -30,7 +39,7 @@ ssh opc@<YOUR_VPS_IP> "cd ~/open-video-harness && npm run import:env -- ~/keys.e
 
 Prints per-provider counts only (`groq 4/4, gemini 4/4, openrouter 4/4, youtube 3/3, telegram 2/2`) — never prints values!
 
-## 3. Export Backup or Safe Template
+## 4. Export Backup or Safe Template
 
 ```bash
 # Full private backup (chmod 600 — keep private, never commit!)
@@ -40,7 +49,7 @@ cd ~/open-video-harness && npm run export:env -- ~/ovh-backup.env
 cd ~/open-video-harness && npm run export:env -- ~/ovh-template.env --redacted
 ```
 
-## 4. Activating True 4-Key Rotation in Hermes
+## 5. Activating True 4-Key Rotation in Hermes
 
 Hermes reads its **native credential pool** for automatic key rotation & failover:
 

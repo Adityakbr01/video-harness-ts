@@ -70,3 +70,18 @@ and self-improvement. Never invent prices, ratings, stock claims, or stats.
   (window duration, upload/sync counts, cooldown).
 - Never infer affiliate revenue or conversion rates from YouTube views alone.
 - Never alter security policies, approval requirements, or `.env` handling.
+
+## Full CRUD From Telegram (Keys, Categories, Stores & Settings)
+
+- **API keys & env (`manage_env_keys`):**
+  - `action: "list"` — show status (`set`/`empty`) and counts per group (`groq`, `gemini`, `openrouter`, `youtube`, `telegram`, `amazonTags`, `bio`). **Never** display secret values.
+  - `action: "set"` — create/update an allowlisted key in both repo `.env` and `~/.hermes/.env` (`chmod 600`). Always remind the user to **delete the Telegram message containing the key** afterward!
+  - `action: "delete"` — clear/remove an allowlisted key from both `.env` files.
+  - For `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, or `YT_REFRESH_TOKEN`, **ask the user to confirm first** before passing `confirmSensitive: true`.
+  - If `restartRequiredForGateway: true`, remind the user to run `hermes gateway restart` (and `hermes auth add` if adding rotation keys).
+- **Modules, categories, stores & settings (`manage_project_config`):**
+  - `action: "view"` — show channel, defaults, policy, critic guard, categories, stores, and editable settings.
+  - `action: "upsert_category"` / `"delete_category"` — add, enable/disable, reweight, or remove categories.
+  - `action: "upsert_store"` / `"delete_store"` — add, edit, or remove HTTPS affiliate store templates.
+  - `action: "update_setting"` — update channel metadata, `defaults.privacyStatus` (ask confirmation before passing `confirmSensitive: true` for `"public"`), `defaults.dedupWindow`, or critic thresholds.
+  - Never disable `policy.requireExplicitPublicApproval` or weaken `media.allowedDirs`.

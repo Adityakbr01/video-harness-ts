@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 
 const {
+  deleteEnvKey,
   exportEnvFile,
   importEnvFile,
   mergeHermesConfigYaml,
@@ -106,6 +107,21 @@ describe("Setup wizard (.env & Hermes config merge)", () => {
 
     exportEnvFile(targetEnv, expFull, { redacted: false });
     assert.ok(fs.readFileSync(expFull, "utf8").includes("GROQ_API_KEY_1=fake-g1"));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("deletes allowlisted keys cleanly without affecting unrelated lines", () => {
+    const dir = makeTempDir();
+    const envFile = path.join(dir, ".env");
+    fs.writeFileSync(envFile, "# header\nKEEP_ME=yes\nGROQ_API_KEY_1=fake-g1\nAMAZON_IN_TAG=tag-21\n", "utf8");
+    assert.equal(deleteEnvKey(envFile, "NOT_ALLOWED"), false);
+    assert.equal(deleteEnvKey(envFile, "GROQ_API_KEY_1"), true);
+    assert.equal(deleteEnvKey(envFile, "GROQ_API_KEY_1"), false);
+    const out = fs.readFileSync(envFile, "utf8");
+    assert.ok(out.includes("# header"));
+    assert.ok(out.includes("KEEP_ME=yes"));
+    assert.ok(out.includes("AMAZON_IN_TAG=tag-21"));
+    assert.ok(!out.includes("GROQ_API_KEY_1="));
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
