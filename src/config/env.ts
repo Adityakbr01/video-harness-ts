@@ -15,9 +15,9 @@ import { PATHS } from "./paths";
 import { formatZodIssues } from "./project";
 import { HarnessError } from "../utils/errors";
 
-// Load repo .env first, then allow Hermes Dashboard's ~/.hermes/.env to override
-// stale repo values (so edits made in the built-in Hermes Keys/Env GUI take effect
-// immediately). Explicit process.env variables always win over both files.
+// Load repo .env first, then allow ~/.hermes/.env to override stale repo values
+// (so updates made via Telegram/Hermes CLI take effect immediately).
+// Explicit process.env variables always win over both files.
 const callerEnvKeys = new Set(Object.keys(process.env));
 if (fs.existsSync(PATHS.envFile)) {
   dotenv.config({ path: PATHS.envFile, override: false });

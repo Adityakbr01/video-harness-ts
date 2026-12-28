@@ -24,10 +24,10 @@ describe("Setup wizard (.env & Hermes config merge)", () => {
     fs.writeFileSync(envFile, "# keep me\nEXISTING=1\nYT_CLIENT_ID=old\n", "utf8");
     const written = updateEnvFile(envFile, {
       YT_CLIENT_ID: "new-id",
-      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: "admin",
+      GROQ_API_KEY_1: "fake-g1",
       DISALLOWED_KEY: "nope",
     });
-    assert.deepEqual(written.sort(), ["HERMES_DASHBOARD_BASIC_AUTH_USERNAME", "YT_CLIENT_ID"]);
+    assert.deepEqual(written.sort(), ["GROQ_API_KEY_1", "YT_CLIENT_ID"]);
     const saved = fs.readFileSync(envFile, "utf8");
     assert.ok(saved.includes("# keep me"));
     assert.ok(saved.includes("EXISTING=1"));

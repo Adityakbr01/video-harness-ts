@@ -3,13 +3,11 @@
  *
  * - Prompts for channel details & API keys (masked input; never echoes secrets).
  * - Preserves existing .env keys and project.config.json values when Enter is pressed.
- * - Configures the official built-in Hermes Agent Web Dashboard (`hermes dashboard`)
- *   with Basic Auth credentials in ~/.hermes/.env for safe VPS IP access (port 9119).
+ * - Configures official Hermes Agent for Telegram-first operation (zero open HTTP ports).
  * - Idempotently registers mcp_servers.open_video_harness in ~/.hermes/config.yaml
  *   (with timestamped backup) and links the native shorts-affiliate skill.
  * - Never touches legacy PM2 processes or unrelated Hermes config keys.
  */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -41,10 +39,6 @@ const ALLOWED_ENV_WRITE_KEYS = new Set([
   "GEMINI_API_KEY_4",
   "AMAZON_IN_TAG",
   "AMAZON_US_TAG",
-  "HERMES_DASHBOARD_BASIC_AUTH_USERNAME",
-  "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD",
-  "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH",
-  "HERMES_DASHBOARD_BASIC_AUTH_SECRET",
 ]);
 
 /** Merge key updates into a .env file without clobbering unrelated keys or comments. */
@@ -251,7 +245,7 @@ export function registerHermesLocal(hermesHome: string, repoRoot: string): {
 
 /**
  * Copy allowed env keys from repo .env directly into ~/.hermes/.env on disk so
- * Hermes Agent's built-in Dashboard Keys/Env GUI lists and manages them.
+ * the Hermes Telegram Gateway and MCP server share one synchronized env store.
  * Never logs, prints, or returns secret values — returns key names only.
  */
 export function syncEnvKeysToHermes(
@@ -369,7 +363,6 @@ async function main(): Promise<void> {
       `     Providers: groq ${count("GROQ_API_KEY_")}/4, gemini ${count("GEMINI_API_KEY_")}/4, ` +
         `openrouter ${count("OPENROUTER_API_KEY_")}/4, youtube ${count("YT_")}/3, telegram ${count("TELEGRAM_")}/2`
     );
-    console.log("     View/edit in Hermes Dashboard -> Keys/Env tab.");
     console.log("     To enable 4-key rotation in Hermes, run: hermes auth add groq | gemini | openrouter");
     return;
   }
@@ -465,7 +458,7 @@ async function main(): Promise<void> {
       console.log("[ok] Created .env from .env.example");
     }
 
-    // 3. Auto-register Hermes MCP server, skill & official Hermes Dashboard Basic Auth
+    // 3. Auto-register Hermes MCP server & skill (Telegram-first, no web dashboard)
     if (!skipHermes) {
       const res = registerHermesLocal(hermesHome, root);
       console.log(`[ok] Hermes MCP registered in ${res.configPath}`);
@@ -477,50 +470,23 @@ async function main(): Promise<void> {
         shouldSyncEnv =
           (await ask(
             rl,
-            "Sync open-video-harness .env keys into Hermes Dashboard (~/.hermes/.env) so you can edit all keys in GUI? (Y/n)",
+            "Sync open-video-harness .env keys into ~/.hermes/.env so Hermes Gateway uses them? (Y/n)",
             "y"
           )).toLowerCase() !== "n";
       }
       if (shouldSyncEnv) {
         const syncedKeys = syncEnvKeysToHermes(envPath, hermesEnvPath);
         console.log(
-          `[ok] Synced ${syncedKeys.length} key(s) into ${hermesEnvPath} (values hidden, chmod 600) — now editable in Hermes Dashboard -> Keys/Env!`
+          `[ok] Synced ${syncedKeys.length} key(s) into ${hermesEnvPath} (values hidden, chmod 600).`
         );
-      }
-
-      if (!nonInteractive) {
-        const hermesPresent = readEnvPresence(hermesEnvPath);
-        const setupDash =
-          (await ask(
-            rl,
-            "Configure Basic Auth for Hermes's built-in Web Dashboard (VPS IP access on port 9119)? (y/N)",
-            "n"
-          )).toLowerCase() === "y";
-        if (setupDash) {
-          const user = await ask(rl, "Dashboard username", "admin");
-          rl.pause();
-          const pass = await askSecret(
-            "Dashboard password",
-            Boolean(hermesPresent["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"])
-          );
-          rl.resume();
-          const dashUpdates: Record<string, string> = {
-            HERMES_DASHBOARD_BASIC_AUTH_USERNAME: user,
-          };
-          if (pass) dashUpdates["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"] = pass;
-          if (!hermesPresent["HERMES_DASHBOARD_BASIC_AUTH_SECRET"]) {
-            dashUpdates["HERMES_DASHBOARD_BASIC_AUTH_SECRET"] = crypto.randomBytes(32).toString("hex");
-          }
-          const dashWritten = updateEnvFile(hermesEnvPath, dashUpdates);
-          console.log(`[ok] Updated ${dashWritten.length} Hermes dashboard auth key(s) in ${hermesEnvPath} (chmod 600)`);
-        }
       }
     }
 
-    console.log("\n=== Ready! Official Hermes Dashboard (No Duplicate GUI Needed) ===");
-    console.log("  Local:  hermes dashboard --port 9119");
-    console.log("  VPS IP: hermes dashboard --host 0.0.0.0 --port 9119 --no-open");
-    console.log("  (Also available: hermes dashboard --status / --stop, and `hermes dashboard register` for Nous Portal OAuth.)");
+    console.log("\n=== Ready! Telegram-First Mode (Zero Open HTTP Ports) ===");
+    console.log("  Commands: see docs/TELEGRAM_COMMANDS.md");
+    console.log("  Status:   hermes gateway status");
+    console.log("  Logs:     tail -n 50 ~/.hermes/logs/gateway.log");
+    console.log("  Keys:     npm run setup  |  npm run import:env -- ~/keys.env");
   } finally {
     rl.close();
   }

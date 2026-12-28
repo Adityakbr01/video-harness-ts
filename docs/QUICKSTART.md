@@ -145,8 +145,6 @@ Uploads require `YT_*`; bio push requires `BIO_REPO_DIR`.
 - **`git push failed`** — check the bio repo's remote auth (`git -C "$BIO_REPO_DIR" push`).
 - **No tools in Hermes** — run `/reload-mcp`; verify `mcp_servers:` is top-level
   in `~/.hermes/config.yaml`.
-- **Dashboard / Telegram setup** — this project is **Telegram-first (zero web ports)**. Follow [FRESH_VPS_TELEGRAM_SETUP.md](FRESH_VPS_TELEGRAM_SETUP.md) and [TELEGRAM_COMMANDS.md](TELEGRAM_COMMANDS.md).
-- **`hermes webapp` fails with missing `dist-webapp`** — use the prebuilt
-  `hermes dashboard --skip-build` bundle on low-RAM VPS hosts (`setup.sh` does this automatically).
+- **Telegram setup** — this project is **Telegram-first (zero web ports, zero web dashboard)**. Follow [FRESH_VPS_TELEGRAM_SETUP.md](FRESH_VPS_TELEGRAM_SETUP.md) and [TELEGRAM_COMMANDS.md](TELEGRAM_COMMANDS.md).
 - **Windows CRLF errors in `setup.sh`** — repo includes `.gitattributes` enforcing
   LF on `*.sh`; if copied manually, run `sed -i 's/\r$//' setup.sh`.

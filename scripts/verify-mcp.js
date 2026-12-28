@@ -40,6 +40,8 @@ const child = spawn(process.execPath, [serverPath], {
   stdio: ["pipe", "pipe", "pipe"],
   env: {
     PATH: process.env.PATH,
+    HOME: tmpRoot,
+    HERMES_HOME: path.join(tmpRoot, ".hermes"),
     OPEN_VIDEO_HARNESS_ROOT: tmpRoot,
     PROJECT_CONFIG: path.join(tmpRoot, "project.config.json"),
   },
