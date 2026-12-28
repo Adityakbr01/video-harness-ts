@@ -128,9 +128,9 @@ See [../hermes/cron.examples.md](../hermes/cron.examples.md) for exact verified
   `OPEN_VIDEO_HARNESS_ROOT` (defaults to the repo root), so it works regardless
   of the directory Hermes launches it from.
 
-## 8. Built-in Web Dashboard & `.env` Management
+## 8. Telegram-First Operations & `.env` Management
 
 See dedicated guides:
-- **Opening port `9119` on Oracle Cloud (with screenshots):** [ORACLE_CLOUD_SETUP.md](ORACLE_CLOUD_SETUP.md)
-- **Dashboard login, password reset & troubleshooting:** [DASHBOARD_LOGIN.md](DASHBOARD_LOGIN.md)
-- **Managing `.env` keys in GUI + 1-click import/export/sync:** [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md)
+- **Fresh VPS 1-command Telegram setup (zero web ports):** [FRESH_VPS_TELEGRAM_SETUP.md](FRESH_VPS_TELEGRAM_SETUP.md)
+- **All Telegram commands, prompts, MP4 upload & cron:** [TELEGRAM_COMMANDS.md](TELEGRAM_COMMANDS.md)
+- **Adding/rotating API keys safely (`npm run env-gui`, `0 MB` idle RAM):** [ENV_MANAGEMENT.md](ENV_MANAGEMENT.md)

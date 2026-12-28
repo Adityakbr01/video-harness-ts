@@ -1,8 +1,8 @@
 # Repository Guidance (`open-video-harness`)
 
-- **GUI-first for non-technical users:** Always prioritize browser-based workflows and minimal CLI. Never force non-technical users to manually edit `.env`, YAML, or JSON files when a browser flow can handle it.
-- **Lowest RAM on 1 GB / 1 CPU VPS:** Avoid always-running extra web servers, background daemons, or duplicate dashboards. Prefer the official built-in **Hermes Web Dashboard (`:9119`)** for daily management and **on-demand, auto-closing tools (`npm run env-gui`, `0 MB` idle RAM, no extra firewall port)** for infrequent tasks.
+- **Telegram-first (Permanent):** Daily control, chat, ideation, MP4 intake, approvals, analytics, and cron delivery run 100% through **official Hermes Agent Telegram Gateway** (`hermes-gateway.service`). Do **NOT** install or enable an always-on Web Dashboard, `env-gui` web helper, or open HTTP ports (e.g. `9119`, `9122`).
+- **Lowest RAM on 1 GB / 1 CPU VPS:** Keep only the Hermes Gateway (`hermes-gateway.service`) and its `open_video_harness` MCP stdio tool server running.
+- **Non-technical friendly:** Write clear, step-by-step guides with zero jargon in `docs/` and keep `README.md` slim with links.
 - **Hermes Agent is the actual bot:** Do not build competing Telegram polling bots, LLM routers, or cron daemons in `src/`.
-- **Strict security:** Never commit, print, or echo `.env` values. Keep `data/DASHBOARD_ACCESS.txt` (`chmod 600`) gitignored and documented clearly.
-- **Keep `README.md` slim:** Put detailed step-by-step guides (with screenshots) in focused files under `docs/` and link to them from `README.md`.
+- **Strict security:** Never commit, print, or echo `.env` values. Always require `TELEGRAM_ALLOWED_USERS` and `TELEGRAM_HOME_CHANNEL`.
 - **Keep `tsc` low-RAM:** Keep the minimal `YouTubeClient` interface in `src/modules/youtube/client.ts` (never import `googleapis`'s full `.d.ts` graph in `src/`).

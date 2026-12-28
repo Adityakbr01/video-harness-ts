@@ -9,7 +9,6 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.js",
     "setup": "node dist/cli/setup-wizard.js",
-    "env-gui": "node dist/cli/env-gui.js",
     "import:env": "node dist/cli/setup-wizard.js --import-env",
     "export:env": "node dist/cli/setup-wizard.js --export-env",
     "mcp": "node dist/mcp/server.js",

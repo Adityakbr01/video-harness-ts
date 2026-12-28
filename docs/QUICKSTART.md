@@ -145,8 +145,7 @@ Uploads require `YT_*`; bio push requires `BIO_REPO_DIR`.
 - **`git push failed`** — check the bio repo's remote auth (`git -C "$BIO_REPO_DIR" push`).
 - **No tools in Hermes** — run `/reload-mcp`; verify `mcp_servers:` is top-level
   in `~/.hermes/config.yaml`.
-- **Dashboard unreachable on VPS IP** — follow the step-by-step screenshot guide in [ORACLE_CLOUD_SETUP.md](ORACLE_CLOUD_SETUP.md).
-- **Dashboard login / auth error on `0.0.0.0`** — see [DASHBOARD_LOGIN.md](DASHBOARD_LOGIN.md) (reset with `hermes dashboard password` + restart service).
+- **Dashboard / Telegram setup** — this project is **Telegram-first (zero web ports)**. Follow [FRESH_VPS_TELEGRAM_SETUP.md](FRESH_VPS_TELEGRAM_SETUP.md) and [TELEGRAM_COMMANDS.md](TELEGRAM_COMMANDS.md).
 - **`hermes webapp` fails with missing `dist-webapp`** — use the prebuilt
   `hermes dashboard --skip-build` bundle on low-RAM VPS hosts (`setup.sh` does this automatically).
 - **Windows CRLF errors in `setup.sh`** — repo includes `.gitattributes` enforcing

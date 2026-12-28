@@ -1,15 +1,10 @@
-# Browser GUI: Importing & Managing All Provider Keys
+# Managing & Importing All Provider `.env` Keys (Zero Idle RAM)
 
-This project is **GUI-first** so non-technical users can configure everything in the browser with minimal CLI.
+This project is **permanently Telegram-first** (no always-on Web Dashboard, zero open HTTP ports).
 
-## 1. Daily Key Edits — Hermes Dashboard (Always Ready in Browser)
+> **Security rule:** Never paste raw API keys into Telegram chat — messages go through your LLM provider and session transcripts.
 
-Open **`http://<YOUR_VPS_IP>:9119`** (login details saved on VPS in `~/open-video-harness/data/DASHBOARD_ACCESS.txt`) → click **Keys/Env**:
-- View `SET` / `EMPTY` status for every key (`GROQ_API_KEY_1..4`, `GEMINI_API_KEY_1..4`, `OPENROUTER_API_KEY_1..4`, `TELEGRAM_*`, `YT_*`, `AMAZON_*_TAG`, `BIO_*`).
-- Edit, reveal, or revoke any individual key directly in the browser.
-- Changes take effect immediately in all 15 `open-video-harness` MCP tools (`src/config/env.ts` overrides stale repo values with `~/.hermes/.env`).
-
-## 2. Bulk `.env` Drag & Drop or Single-Provider Multi-Key Import (`0 MB` Idle RAM)
+## 1. Non-Technical Browser GUI (`npm run env-gui` — `0 MB` Idle RAM)
 
 For importing a full `.env` file **or** picking a single provider (**Groq**, **Gemini**, **OpenRouter**, **Telegram**, **YouTube OAuth**, **Amazon**, **Bio Repo**) and pasting 1–4 keys at once — **with zero extra firewall port and `0 MB` RAM when closed**:
 

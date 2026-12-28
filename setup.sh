@@ -1,41 +1,39 @@
 #!/usr/bin/env bash
-# TRUE 1-COMMAND setup for open-video-harness + official Hermes Agent.
+# TRUE 1-COMMAND Telegram-First setup for open-video-harness + official Hermes Agent.
 # Supports Ubuntu 22.04/24.04 (apt) and Oracle Linux 9.x / RHEL (dnf).
-# Safe to re-run (idempotent). Never touches legacy PM2 processes, existing secrets,
-# or unrelated Hermes configs.
+# Safe to re-run (idempotent). ZERO always-on web dashboard, ZERO open HTTP ports!
 #
 # Usage:
-#   ./setup.sh                     # Interactive all-in-one setup
+#   ./setup.sh                     # Interactive all-in-one Telegram setup
 #   ./setup.sh --with-hermes       # Auto-install official Hermes Agent if missing
-#   ./setup.sh --start-dashboard   # Configure auth + firewall + systemd auto-start on port 9119
 #   ./setup.sh --non-interactive   # Skip prompts (CI / scripted install)
-#   ./setup.sh --skip-hermes       # Skip Hermes config registration
+#   ./setup.sh --skip-cron         # Skip creating default Hermes cron jobs
+#   ./setup.sh --skip-hermes       # Skip Hermes config/service registration
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$APP_DIR"
 
-START_DASHBOARD=0
 NON_INTERACTIVE=0
 SKIP_HERMES=0
+SKIP_CRON=0
 WITH_HERMES=0
-DASH_PORT="${DASH_PORT:-9119}"
 
 for arg in "$@"; do
   case "$arg" in
-    --start-dashboard|--start-gui|--install-service) START_DASHBOARD=1 ;;
     --non-interactive) NON_INTERACTIVE=1 ;;
     --skip-hermes) SKIP_HERMES=1 ;;
+    --skip-cron) SKIP_CRON=1 ;;
     --with-hermes) WITH_HERMES=1 ;;
     *) echo "Unknown flag: $arg" >&2; exit 2 ;;
   esac
 done
 
 export PATH="$HOME/.local/bin:$PATH"
-echo "==> open-video-harness 1-click setup in $APP_DIR"
+echo "==> open-video-harness (Telegram-First) setup in $APP_DIR"
 
 if [ "$(id -u)" -eq 0 ]; then
-  echo "WARNING: Running as root. Prefer a regular user with sudo for system steps only." >&2
+  echo "WARNING: Running as root. Run as a regular user (e.g. opc / ubuntu); sudo is used only for packages." >&2
 fi
 
 # --- 1. System packages (Ubuntu/Debian apt OR Oracle Linux/RHEL dnf) ---
@@ -82,22 +80,17 @@ elif command -v dnf >/dev/null 2>&1; then
     install_node_24 "https://rpm.nodesource.com/setup_24.x" "dnf"
   fi
   if ! command -v ffmpeg >/dev/null 2>&1; then
-    echo "NOTE: system ffmpeg not found (Hermes v1.1+ bundles ffmpeg automatically; install EPEL/RPM Fusion if you want system ffprobe on PATH)." >&2
+    echo "NOTE: system ffmpeg not found (Hermes v1.1+ bundles ffmpeg automatically)." >&2
   fi
 fi
 
-if ! command -v node >/dev/null 2>&1; then
+if ! command -v node >/dev/null 2>&1 || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
   echo "ERROR: Node.js 22+ (Node 24 LTS recommended) is required." >&2
-  exit 1
-fi
-node_major="$(node -p 'process.versions.node.split(".")[0]')"
-if [ "$node_major" -lt 22 ]; then
-  echo "ERROR: Node.js >=22 required (found $(node --version); Node 20 is EOL Apr 2026)." >&2
   exit 1
 fi
 echo "==> node $(node --version), npm $(npm --version)"
 
-# --- 2. Dependencies & build (minimal YouTubeClient interface keeps tsc <150 MB RAM) ---
+# --- 2. Dependencies & build (minimal YouTubeClient keeps tsc <150 MB RAM) ---
 if [ -f package-lock.json ]; then
   npm ci --no-audit --no-fund
 else
@@ -126,12 +119,10 @@ if [ "$SKIP_HERMES" -eq 0 ] && ! command -v hermes >/dev/null 2>&1; then
     bash "$tmp_h"
     rm -f "$tmp_h"
     export PATH="$HOME/.local/bin:$PATH"
-  else
-    echo "==> Continuing without installing Hermes (MCP config will still be prepared)."
   fi
 fi
 
-# --- 4. Setup wizard: config, masked API keys, Hermes MCP + skill + optional Dashboard auth ---
+# --- 4. Setup wizard: config, masked API keys, MCP + skill + sync to ~/.hermes/.env ---
 wizard_flags=()
 [ "$NON_INTERACTIVE" -eq 1 ] && wizard_flags+=("--non-interactive")
 [ "$SKIP_HERMES" -eq 1 ] && wizard_flags+=("--skip-hermes")
@@ -141,199 +132,111 @@ if [ "$SKIP_HERMES" -eq 0 ] && [ -f "$APP_DIR/.env" ]; then
   node dist/cli/setup-wizard.js --sync-hermes-env --non-interactive || true
 fi
 
+# Ensure Hermes media cache dirs are permitted in project.config.json (for Telegram MP4 uploads)
+if [ -f "$APP_DIR/project.config.json" ]; then
+  HERMES_HOME_DIR="${HERMES_HOME:-$HOME/.hermes}"
+  node -e '
+    const fs = require("node:fs");
+    const p = process.argv[1];
+    const h = process.argv[2];
+    const cfg = JSON.parse(fs.readFileSync(p, "utf8"));
+    const dirs = new Set((cfg.media && cfg.media.allowedDirs) || []);
+    dirs.add(h + "/cache/videos");
+    dirs.add(h + "/cache/documents");
+    cfg.media = { ...(cfg.media || {}), allowedDirs: [...dirs] };
+    fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n", "utf8");
+  ' "$APP_DIR/project.config.json" "$HERMES_HOME_DIR"
+fi
+
+# Secure permissions
 chmod 700 data tmp media || true
 [ -f data/videos.json ] && chmod 600 data/videos.json || true
 [ -f project.config.json ] && chmod 600 project.config.json || true
 [ -f .env ] && chmod 600 .env || true
 
-# --- 5. Verification ---
-echo "==> Running unit & integration tests"
-npm test
-
-echo "==> Running MCP stdio smoke test"
-npm run verify:mcp
-
-echo "==> Running doctor"
-npm run doctor
-
-if [ "$SKIP_HERMES" -eq 0 ] && command -v hermes >/dev/null 2>&1; then
-  echo "==> Verifying live Hermes MCP connection"
-  hermes mcp test open_video_harness || echo "WARNING: hermes mcp test returned non-zero (run /reload-mcp after fixing config)."
-fi
-
-# --- 6. Optional auto-start Hermes Web Dashboard (auth + firewall + systemd) ---
-VPS_IP="$(curl -fsS --max-time 3 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || echo "127.0.0.1")"
-[ -z "$VPS_IP" ] && VPS_IP="127.0.0.1"
-
-if [ "$START_DASHBOARD" -eq 1 ] && command -v hermes >/dev/null 2>&1; then
-  HERMES_BIN="$(command -v hermes)"
+# --- 5. Lock Telegram authorization & home delivery channel ---
+if [ "$SKIP_HERMES" -eq 0 ]; then
   HERMES_HOME_DIR="${HERMES_HOME:-$HOME/.hermes}"
   HERMES_ENV="$HERMES_HOME_DIR/.env"
-  mkdir -p "$HERMES_HOME_DIR"
-  touch "$HERMES_ENV"
-  chmod 600 "$HERMES_ENV"
-
-  # Ensure Basic Auth exists (never overwrite existing credentials; required for 0.0.0.0 bind).
-  has_auth=0
-  if grep -qE '^HERMES_DASHBOARD_BASIC_AUTH_(PASSWORD|PASSWORD_HASH)=.+' "$HERMES_ENV" 2>/dev/null; then
-    has_auth=1
-  elif [ -f "$HERMES_HOME_DIR/config.yaml" ] && grep -qE 'password_hash:\s*\S+' "$HERMES_HOME_DIR/config.yaml" 2>/dev/null; then
-    has_auth=1
-  fi
-
-  GENERATED_PW=""
-  if [ "$has_auth" -eq 0 ]; then
-    DASH_USER="admin"
-    if [ "$NON_INTERACTIVE" -eq 0 ] && [ -t 0 ]; then
-      read -r -s -p "Set Hermes Dashboard password (Enter to auto-generate a strong password): " USER_PW
-      echo ""
-      GENERATED_PW="$USER_PW"
-    fi
-    if [ -z "$GENERATED_PW" ]; then
-      GENERATED_PW="$(openssl rand -base64 18 | tr -d '/+=')"
-    fi
-    if hermes dashboard password --help 2>/dev/null | grep -q -- '--password-stdin'; then
-      printf '%s\n' "$GENERATED_PW" | hermes dashboard password --username "$DASH_USER" --password-stdin || has_auth=0
-      if grep -qE 'password_hash:\s*\S+' "$HERMES_HOME_DIR/config.yaml" 2>/dev/null; then
-        has_auth=1
+  if [ -f "$HERMES_ENV" ]; then
+    CHAT_ID="$(grep '^TELEGRAM_CHAT_ID=' "$HERMES_ENV" 2>/dev/null | head -n 1 | cut -d= -f2- | tr -d '\r ' || true)"
+    if [ -n "$CHAT_ID" ]; then
+      if ! grep -qE '^TELEGRAM_ALLOWED_USERS=.+' "$HERMES_ENV" 2>/dev/null; then
+        echo "TELEGRAM_ALLOWED_USERS=${CHAT_ID}" >> "$HERMES_ENV"
       fi
-    fi
-    if [ "$has_auth" -eq 0 ]; then
-      DASH_SECRET="$(openssl rand -hex 32)"
-      {
-        echo "HERMES_DASHBOARD_BASIC_AUTH_USERNAME=${DASH_USER}"
-        echo "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=${GENERATED_PW}"
-        echo "HERMES_DASHBOARD_BASIC_AUTH_SECRET=${DASH_SECRET}"
-      } >> "$HERMES_ENV"
+      if ! grep -qE '^TELEGRAM_HOME_CHANNEL=.+' "$HERMES_ENV" 2>/dev/null; then
+        echo "TELEGRAM_HOME_CHANNEL=${CHAT_ID}" >> "$HERMES_ENV"
+      fi
       chmod 600 "$HERMES_ENV"
+      echo "==> Locked Telegram bot to TELEGRAM_ALLOWED_USERS and set TELEGRAM_HOME_CHANNEL."
     fi
-    echo ""
-    echo "================================================================"
-    echo "  HERMES DASHBOARD LOGIN (SAVE NOW & CHANGE AFTER FIRST LOGIN!)"
-    echo "  URL:      http://${VPS_IP}:${DASH_PORT}"
-    echo "  Username: ${DASH_USER}"
-    echo "  Password: ${GENERATED_PW}"
-    echo "  Reset:    hermes dashboard password --username ${DASH_USER}"
-    echo "            sudo systemctl restart hermes-dashboard"
-    echo "================================================================"
-  else
-    echo "==> Existing Hermes Dashboard auth detected (preserved)."
   fi
+fi
 
-  # Always save/update local backup credentials file on VPS (chmod 600, gitignored).
-  ACCESS_FILE="$APP_DIR/data/DASHBOARD_ACCESS.txt"
-  BACKUP_USER="${DASH_USER:-$(grep '^HERMES_DASHBOARD_BASIC_AUTH_USERNAME=' "$HERMES_ENV" 2>/dev/null | cut -d= -f2- || echo "admin")}"
-  BACKUP_PASS="${GENERATED_PW:-$(grep '^HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=' "$HERMES_ENV" 2>/dev/null | cut -d= -f2- || echo "<hashed in ~/.hermes/config.yaml — reset with: hermes dashboard password>")}"
-  mkdir -p "$APP_DIR/data"
-  cat > "$ACCESS_FILE" <<EOF
-================================================================
-  HERMES WEB DASHBOARD ACCESS BACKUP (KEEP PRIVATE - chmod 600)
-================================================================
-URL:      http://${VPS_IP}:${DASH_PORT}
-Username: ${BACKUP_USER}
-Password: ${BACKUP_PASS}
+# --- 6. Verification ---
+echo "==> Running tests & MCP smoke check"
+npm test
+npm run verify:mcp
+npm run doctor
 
-Change / reset password anytime:
-  hermes dashboard password --username ${BACKUP_USER}
-  sudo systemctl restart hermes-dashboard
+# --- 7. Configure Hermes Telegram-only gateway service (NO Web Dashboard!) ---
+if [ "$SKIP_HERMES" -eq 0 ] && command -v hermes >/dev/null 2>&1; then
+  echo "==> Verifying MCP registration"
+  hermes mcp test open_video_harness || echo "WARNING: hermes mcp test returned non-zero."
 
-Manage service:
-  sudo systemctl status hermes-dashboard
-  sudo systemctl restart hermes-dashboard
-  sudo systemctl stop hermes-dashboard
+  hermes config set approvals.mode smart >/dev/null 2>&1 || true
 
-SSH tunnel alternative (no open port required):
-  ssh -L ${DASH_PORT}:127.0.0.1:${DASH_PORT} $(id -un)@${VPS_IP}
-  Then open: http://127.0.0.1:${DASH_PORT}
-EOF
-  chmod 600 "$ACCESS_FILE"
-  echo ""
-  echo "================================================================"
-  echo "  HERMES DASHBOARD ACCESS SAVED TO:"
-  echo "    ${ACCESS_FILE}"
-  echo "  View anytime on VPS:  cat ${ACCESS_FILE}"
-  echo "  URL:      http://${VPS_IP}:${DASH_PORT}"
-  echo "  Username: ${BACKUP_USER}"
-  echo "  Password: ${BACKUP_PASS}"
-  echo "================================================================"
-
-  # Open OS firewall port (firewalld on Oracle Linux/RHEL, ufw on Ubuntu if active).
-  if command -v firewall-cmd >/dev/null 2>&1 && sudo systemctl is-active --quiet firewalld 2>/dev/null; then
-    sudo firewall-cmd --add-port="${DASH_PORT}/tcp" --permanent >/dev/null
-    sudo firewall-cmd --reload >/dev/null
-    echo "==> Opened ${DASH_PORT}/tcp in firewalld"
-  elif command -v ufw >/dev/null 2>&1 && sudo ufw status 2>/dev/null | grep -q "Status: active"; then
-    sudo ufw allow "${DASH_PORT}/tcp" >/dev/null
-    echo "==> Opened ${DASH_PORT}/tcp in ufw"
-  fi
-
-  # Stop any prior loopback dashboard so 0.0.0.0 bind succeeds cleanly.
-  hermes dashboard --stop >/dev/null 2>&1 || true
-
-  # Use --skip-build when prebuilt web_dist exists (avoids high RAM build on 1 GB VPS).
-  SKIP_BUILD_FLAG=""
-  if [ -d "$HERMES_HOME_DIR/hermes-agent/hermes_cli/web_dist" ]; then
-    SKIP_BUILD_FLAG="--skip-build"
-  fi
-
+  # Ensure user systemd gateway runs cleanly on boot/logout (no root ownership conflict)
   if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
-    RUN_USER="$(id -un)"
-    sudo tee /etc/systemd/system/hermes-dashboard.service >/dev/null <<EOF
-[Unit]
-Description=Hermes Agent Web Dashboard (open-video-harness)
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=${RUN_USER}
-Environment=HOME=${HOME}
-Environment=PATH=${HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin
-WorkingDirectory=${APP_DIR}
-ExecStart=${HERMES_BIN} dashboard --host 0.0.0.0 --port ${DASH_PORT} --no-open ${SKIP_BUILD_FLAG}
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-EOF
-    sudo systemctl daemon-reload
-    sudo systemctl enable --now hermes-dashboard.service
-    echo "==> Waiting for Hermes Dashboard on port ${DASH_PORT} (can take 15-25s on 1 GB VPS)..."
-    ready=0
-    for _ in $(seq 1 30); do
-      code="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${DASH_PORT}/" 2>/dev/null || echo "000")"
-      if [ "$code" = "200" ] || [ "$code" = "302" ]; then
-        ready=1
-        break
-      fi
-      sleep 1
-    done
-    unauth_code="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${DASH_PORT}/api/env" 2>/dev/null || echo "000")"
-    echo "==> Dashboard status: ready=${ready}, /api/env unauth HTTP=${unauth_code} (expected 401)"
-  else
-    nohup "$HERMES_BIN" dashboard --host 0.0.0.0 --port "$DASH_PORT" --no-open $SKIP_BUILD_FLAG > "$APP_DIR/tmp/hermes-dashboard.log" 2>&1 &
-    echo "==> Dashboard launched in background (log: $APP_DIR/tmp/hermes-dashboard.log)"
+    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    sudo loginctl enable-linger "$(id -un)" 2>/dev/null || true
+    # Disable any legacy always-on web dashboard if present
+    sudo systemctl disable --now hermes-dashboard.service 2>/dev/null || true
+    hermes gateway install --start-now --start-on-login --force || true
+    sleep 3
+    hermes gateway status || true
   fi
 
-  echo ""
-  echo "    Browser URL: http://${VPS_IP}:${DASH_PORT}"
-  echo "    Cloud Firewall Reminder: If unreachable externally, allow Ingress TCP ${DASH_PORT}"
-  echo "    in your Oracle Cloud VCN Security List (or AWS/GCP firewall)."
-  echo "    Manage: sudo systemctl status|restart|stop hermes-dashboard"
-else
-  echo ""
-  echo "==> Setup complete!"
-  echo "    To enable auto-starting browser GUI on port ${DASH_PORT}, re-run:"
-  echo "      ./setup.sh --start-dashboard"
-  echo "    Or via SSH tunnel (no open port required):"
-  echo "      ssh -L ${DASH_PORT}:127.0.0.1:${DASH_PORT} <user>@${VPS_IP}"
-  echo "      hermes dashboard --port ${DASH_PORT} --no-open"
+  # Register default native cron jobs (idempotent)
+  if [ "$SKIP_CRON" -eq 0 ]; then
+    EXISTING_CRON="$(hermes cron list 2>/dev/null || true)"
+    if ! echo "$EXISTING_CRON" | grep -q 'ovh-daily-idea'; then
+      hermes cron create "0 9 * * *" \
+        --name "ovh-daily-idea" \
+        --skill shorts-affiliate \
+        --workdir "$APP_DIR" \
+        --deliver telegram \
+        "Call get_next_category, research one real non-duplicate product (respect avoidTerms, no fake prices/discounts), verify with check_duplicate, call record_idea, and send me the short code, store URL, bio CTA, title (#Shorts), description with disclosure, 12s 9:16 script, and AI video prompt. Do NOT upload."
+    fi
+    if ! echo "$EXISTING_CRON" | grep -q 'ovh-daily-stats'; then
+      hermes cron create "0 22 * * *" \
+        --name "ovh-daily-stats" \
+        --skill shorts-affiliate \
+        --workdir "$APP_DIR" \
+        --deliver telegram \
+        "Call sync_youtube_stats, get_channel_stats, and get_pending_operations. Send a concise summary of views, likes, unavailable stats, and any pending/failed items."
+    fi
+    if ! echo "$EXISTING_CRON" | grep -q 'ovh-weekly-critic'; then
+      hermes cron create "0 10 * * 0" \
+        --name "ovh-weekly-critic" \
+        --skill shorts-affiliate \
+        --workdir "$APP_DIR" \
+        --deliver telegram \
+        "Call get_critic_eligibility. If anyEligible is false, report blockers and make no changes. If eligible, propose small evidence-backed adjustments for my approval."
+    fi
+  fi
 fi
 
 echo ""
-echo "Next Hermes steps:"
-echo "  1. hermes auth add openrouter    # or groq / gemini (multi-key pooling)"
-echo "  2. hermes fallback add           # cross-provider failover"
-echo "  3. hermes gateway setup          # connect Telegram (do NOT reuse legacy bot token)"
-echo "  4. Inside Hermes session: /reload-mcp"
+echo "================================================================"
+echo "  TELEGRAM-FIRST SETUP COMPLETE! (Zero open HTTP ports)"
+echo "  1. Message your bot on Telegram (see docs/TELEGRAM_COMMANDS.md)"
+echo "  2. Update/import API keys safely anytime:"
+echo "       npm run setup          # masked interactive wizard"
+echo "       npm run import:env -- ~/keys.env"
+echo "  3. Set primary model & fallback (once):"
+echo "       hermes config set model.provider gemini"
+echo "       hermes config set model.default gemini-3.1-flash-lite"
+echo "       hermes auth add groq && hermes fallback add"
+echo "  4. Check logs anytime: tail -n 50 ~/.hermes/logs/gateway.log"
+echo "================================================================"
