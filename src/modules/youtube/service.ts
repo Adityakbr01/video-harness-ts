@@ -20,6 +20,7 @@ import {
   renderBioCta,
 } from "./format";
 import { sanitizeText } from "../../utils/sanitize";
+import { normalizeAffiliateLink } from "../affiliate/urlBuilder";
 
 export interface UploadShortInput {
   filePath: string;
@@ -90,7 +91,9 @@ export async function uploadShort(input: UploadShortInput): Promise<UploadShortR
     throw new Error("A non-empty title is required (or pass a recordId whose productName can be used).");
   }
   const title = buildVideoTitle(rawTitle);
-  const link = input.affiliateLink ?? record?.affiliateLink ?? record?.productUrl;
+  const link = normalizeAffiliateLink(
+    input.affiliateLink ?? record?.affiliateLink ?? record?.productUrl
+  );
 
   const description = buildVideoDescription({
     config,

@@ -6,7 +6,13 @@
 import fs from "node:fs";
 import { PATHS } from "../config/paths";
 import { ConfigError, loadProjectConfig } from "../config/project";
-import { hasYouTubeEnv, getBioSyncEnv, resolveBioFile } from "../config/env";
+import {
+  hasYouTubeEnv,
+  getBioSyncEnv,
+  resolveBioFile,
+  optionalEnvStatus,
+  YT_KEYS,
+} from "../config/env";
 import { loadVideos } from "../modules/storage/videos";
 
 function main(): void {
@@ -36,10 +42,22 @@ function main(): void {
   }
 
   if (hasYouTubeEnv()) {
-    console.log("[ok] YouTube env: YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN present");
+    console.log(
+      `[ok] YouTube env: ${YT_KEYS.clientId}, ${YT_KEYS.clientSecret}, ${YT_KEYS.refreshToken} present`
+    );
   } else {
-    console.log("[--] YouTube env not set (upload_short, sync_youtube_stats, get_channel_stats will fail until set)");
+    console.log(
+      `[--] YouTube env not set (${YT_KEYS.clientId}, ${YT_KEYS.clientSecret}, ${YT_KEYS.refreshToken}); ` +
+        "upload_short, sync_youtube_stats, get_channel_stats will fail until set"
+    );
   }
+
+  const optional = optionalEnvStatus();
+  console.log(
+    `[..] optional env: groq ${optional.groq ?? 0}/4, gemini ${optional.gemini ?? 0}/4, ` +
+      `openrouter ${optional.openrouter ?? 0}/4, telegram ${optional.telegram ?? 0}/2, ` +
+      `amazon tags ${optional.amazonTags ?? 0}/2 (values never printed)`
+  );
 
   try {
     const bio = getBioSyncEnv();

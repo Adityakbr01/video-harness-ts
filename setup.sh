@@ -1,53 +1,76 @@
 #!/usr/bin/env bash
+# One-command Ubuntu/Debian VPS bootstrap for open-video-harness.
+# Safe to re-run. Does NOT touch any other service, PM2 process or legacy bot.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$APP_DIR"
 
-echo "Setting up video-harness (TypeScript) in $APP_DIR ..."
+echo "==> open-video-harness setup in $APP_DIR"
 
-for pkg in git ffmpeg curl; do
-  if ! command -v "$pkg" >/dev/null 2>&1; then
+# --- System packages (only on Debian/Ubuntu with apt) ---
+if command -v apt-get >/dev/null 2>&1; then
+  missing=()
+  for pkg in git ffmpeg curl; do
+    command -v "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+  done
+  if [ "${#missing[@]}" -gt 0 ]; then
+    echo "==> Installing: ${missing[*]}"
     sudo apt-get update -y
-    sudo apt-get install -y "$pkg"
+    sudo apt-get install -y "${missing[@]}"
   fi
-done
+  if ! command -v node >/dev/null 2>&1; then
+    echo "==> Installing Node.js 20 LTS"
+    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+    sudo apt-get install -y nodejs
+  fi
+fi
 
 if ! command -v node >/dev/null 2>&1; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-  sudo apt-get install -y nodejs
+  echo "ERROR: Node.js 20+ is required. Install it and re-run ./setup.sh" >&2
+  exit 1
 fi
+echo "==> node $(node --version), npm $(npm --version)"
 
-command -v pm2 >/dev/null 2>&1 || sudo npm install -g pm2
-
-mkdir -p data tmp artifacts docs
+# --- Directories and initial data ---
+mkdir -p data tmp
 [ -f data/videos.json ] || echo "[]" > data/videos.json
 
-if [ -f package-lock.json ]; then
-  npm ci
-else
-  npm install
+# --- Config templates (never overwrite existing user files) ---
+if [ ! -f project.config.json ]; then
+  cp project.config.example.json project.config.json
+  echo "==> Created project.config.json from example — edit it for your channel."
 fi
-
-npm run typecheck
-npm run build
-
 if [ ! -f .env ]; then
   cp .env.example .env
-  echo ".env created from .env.example — fill in your secret keys, then run:"
-  echo "  ./setup.sh"
-  exit 0
+  echo "==> Created .env from example — fill in YouTube OAuth and bio repo path."
 fi
 
-if pm2 describe video-harness >/dev/null 2>&1; then
-  pm2 restart video-harness --update-env
+# --- Dependencies and build ---
+if [ -f package-lock.json ]; then
+  npm ci --no-audit --no-fund
 else
-  pm2 start dist/index.js --name video-harness
+  npm install --no-audit --no-fund
 fi
 
-pm2 save
+echo "==> Typechecking"
+npm run typecheck
+
+echo "==> Building to dist/"
+npm run build
+
+echo "==> Syntax check"
+node --check dist/mcp/server.js
+node --check dist/cli/doctor.js
+
+echo "==> MCP smoke test"
+node scripts/verify-mcp.js
 
 echo ""
-echo "video-harness (TS) is LIVE!"
-echo "If this is a fresh VPS, enable auto-start on reboot once:"
-echo "  pm2 startup | tail -n 1 | bash && pm2 save"
+echo "Setup complete."
+echo "Next steps:"
+echo "  1. Edit project.config.json (channel, categories, stores, CTA)."
+echo "  2. Edit .env (YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN, BIO_REPO_DIR)."
+echo "  3. npm run doctor"
+echo "  4. hermes mcp add open_video_harness --command node --args \"$APP_DIR/dist/mcp/server.js\""
+echo "  5. hermes mcp test open_video_harness  (and /reload-mcp inside Hermes)"

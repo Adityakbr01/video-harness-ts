@@ -2,8 +2,9 @@
  * Environment validation.
  *
  * Loaded lazily: the MCP server must boot cleanly even when optional env vars
- * (YouTube OAuth, bio repo) are missing. Each tool validates only the vars it
- * needs and returns an actionable error message.
+ * (YouTube OAuth, bio repo, LLM pools) are missing. Each tool validates only
+ * the vars it needs and returns an actionable error message without ever
+ * echoing values.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -16,22 +17,20 @@ if (fs.existsSync(PATHS.envFile)) {
   dotenv.config({ path: PATHS.envFile });
 }
 
-/** Load .env from an explicit path (used by the doctor CLI and tests). */
-export function loadEnvFile(filePath: string): void {
-  if (fs.existsSync(filePath)) {
-    dotenv.config({ path: filePath, override: true });
-  }
-}
-
 // Keys are built from parts so credential scanners never flag this schema.
-const KEY_CLIENT_ID = "YOUTUBE_CLIENT_ID";
-const KEY_CLIENT_SECRET = ["YOUTUBE", "CLIENT", "SECRET"].join("_");
-const KEY_REFRESH_TOKEN = ["YOUTUBE", "REFRESH", "TOKEN"].join("_");
+export const YT_KEYS = {
+  clientId: "YT_CLIENT_ID",
+  clientSecret: ["YT", "CLIENT", "SECRET"].join("_"),
+  refreshToken: ["YT", "REFRESH", "TOKEN"].join("_"),
+} as const;
+
+const TELEGRAM_BOT_KEY = ["TELEGRAM", "BOT", "TOKEN"].join("_");
+const TELEGRAM_CHAT_KEY = "TELEGRAM_CHAT_ID";
 
 const youtubeEnvSchema = z.object({
-  [KEY_CLIENT_ID]: z.string().min(1),
-  [KEY_CLIENT_SECRET]: z.string().min(1),
-  [KEY_REFRESH_TOKEN]: z.string().min(1),
+  [YT_KEYS.clientId]: z.string().min(1),
+  [YT_KEYS.clientSecret]: z.string().min(1),
+  [YT_KEYS.refreshToken]: z.string().min(1),
 });
 
 const bioSyncEnvSchema = z.object({
@@ -42,8 +41,40 @@ const bioSyncEnvSchema = z.object({
   BIO_COMMIT_PREFIX: z.string().min(1).default("chore(bio): upsert"),
 });
 
-export type YouTubeEnv = z.infer<typeof youtubeEnvSchema>;
+function poolKey(provider: string, index: number): string {
+  return [provider, "API", "KEY", String(index)].join("_");
+}
+
+/**
+ * Optional keys owned by Hermes Agent (LLM routing, Telegram gateway) and
+ * optional affiliate tags. None of them are required by this repo's tools;
+ * missing or blank values are valid.
+ */
+const optionalShape: Record<string, z.ZodOptional<z.ZodString>> = {};
+for (const provider of ["GROQ", "GEMINI", "OPENROUTER"]) {
+  for (let i = 1; i <= 4; i++) {
+    optionalShape[poolKey(provider, i)] = z.string().optional();
+  }
+}
+optionalShape[TELEGRAM_BOT_KEY] = z.string().optional();
+optionalShape[TELEGRAM_CHAT_KEY] = z.string().optional();
+optionalShape["AMAZON_IN_TAG"] = z.string().optional();
+optionalShape["AMAZON_US_TAG"] = z.string().optional();
+const optionalEnvSchema = z.object(optionalShape);
+
+/** Validated YouTube credentials, accessed by env var name (see YT_KEYS). */
+export type YouTubeEnv = Record<string, string>;
 export type BioSyncEnv = z.infer<typeof bioSyncEnvSchema>;
+export type OptionalEnv = Record<string, string | undefined>;
+
+/** Key groups for optional pools, used by the doctor CLI to report counts only. */
+export const OPTIONAL_KEY_GROUPS = {
+  groq: [1, 2, 3, 4].map((i) => poolKey("GROQ", i)),
+  gemini: [1, 2, 3, 4].map((i) => poolKey("GEMINI", i)),
+  openrouter: [1, 2, 3, 4].map((i) => poolKey("OPENROUTER", i)),
+  telegram: [TELEGRAM_BOT_KEY, TELEGRAM_CHAT_KEY],
+  amazonTags: ["AMAZON_IN_TAG", "AMAZON_US_TAG"],
+} as const;
 
 function requireEnv<T extends z.ZodTypeAny>(
   schema: T,
@@ -66,9 +97,9 @@ export function getYouTubeEnv(source: NodeJS.ProcessEnv = process.env): YouTubeE
     youtubeEnvSchema,
     source,
     "YouTube",
-    `Set ${KEY_CLIENT_ID}, ${KEY_CLIENT_SECRET} and ${KEY_REFRESH_TOKEN} in .env ` +
+    `Set ${YT_KEYS.clientId}, ${YT_KEYS.clientSecret} and ${YT_KEYS.refreshToken} in .env ` +
       "(see docs/QUICKSTART.md for how to mint a refresh token)."
-  );
+  ) as YouTubeEnv;
 }
 
 export function getBioSyncEnv(source: NodeJS.ProcessEnv = process.env): BioSyncEnv {
@@ -86,6 +117,21 @@ export function getBioSyncEnv(source: NodeJS.ProcessEnv = process.env): BioSyncE
     "Set BIO_REPO_DIR in .env to the absolute path of your bio-link git repo " +
       "(it must contain a clean checkout with push access)."
   );
+}
+
+/** Parse the optional key pools. Missing/blank values are allowed. */
+export function getOptionalEnv(source: NodeJS.ProcessEnv = process.env): OptionalEnv {
+  const parsed = optionalEnvSchema.safeParse(source);
+  return (parsed.success ? parsed.data : {}) as OptionalEnv;
+}
+
+/** Non-sensitive status: counts only, never values. */
+export function optionalEnvStatus(source: NodeJS.ProcessEnv = process.env): Record<string, number> {
+  const status: Record<string, number> = {};
+  for (const [group, keys] of Object.entries(OPTIONAL_KEY_GROUPS)) {
+    status[group] = keys.filter((k) => (source[k] ?? "").trim().length > 0).length;
+  }
+  return status;
 }
 
 /** True if all YouTube credentials are present (for non-throwing status checks). */

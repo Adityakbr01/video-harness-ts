@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getBioSyncEnv, resolveBioFile, type BioSyncEnv } from "../../config/env";
 import { loadProjectConfig } from "../../config/project";
-import { atomicWriteJson, findVideoById, loadVideos, type VideoRecord } from "../storage/videos";
+import { atomicWriteJson, findVideoById, loadVideos } from "../storage/videos";
 import { sanitizeText, slugify } from "../../utils/sanitize";
 
 export const DEFAULT_MAX_BIO_ITEMS = 100;
@@ -116,7 +116,7 @@ export function syncBioPage(input: SyncBioInput): SyncBioResult {
     );
   }
 
-  const config = loadProjectConfig();
+  loadProjectConfig(); // validate config early so a bad config fails before touching git
   const url = normaliseUrl(input.url ?? record.affiliateLink ?? record.productUrl);
   const title =
     sanitizeText(input.title ?? record.productName, { maxLength: 120 }) || record.productName;
@@ -170,7 +170,6 @@ export function syncBioPage(input: SyncBioInput): SyncBioResult {
   }
 
   const message = `${bioEnv.BIO_COMMIT_PREFIX} ${record.id}: ${slugify(title, 40)}`;
-  // Never let a missing git identity on the host break the sync if it is already configured globally.
   runGit(repoDir, ["commit", "-m", message, "--", relPath]);
 
   try {
@@ -192,5 +191,3 @@ export function syncBioPage(input: SyncBioInput): SyncBioResult {
     message: `Synced ${record.id} to ${relPath} and pushed to ${bioEnv.BIO_GIT_REMOTE}/${bioEnv.BIO_GIT_BRANCH}.`,
   };
 }
-
-export type { VideoRecord };

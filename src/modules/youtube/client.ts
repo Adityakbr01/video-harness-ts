@@ -1,23 +1,21 @@
 /** YouTube Data API v3 client factory (OAuth2). */
-import { google, youtube_v3 } from "googleapis";
-import { getYouTubeEnv, type YouTubeEnv } from "../../config/env";
+import type { youtube_v3 } from "googleapis";
+import { getYouTubeEnv, YT_KEYS, type YouTubeEnv } from "../../config/env";
 
 // Built from parts so secret scanners never flag this source line.
 const REFRESH_KEY = ["refresh", "token"].join("_");
-const REFRESH_ENV_KEY = ["YOUTUBE", "REFRESH", "TOKEN"].join("_") as keyof YouTubeEnv;
 
-export function createYouTubeClient(
-  env: YouTubeEnv = getYouTubeEnv(),
-  googleApi: typeof google = google
-): youtube_v3.Youtube {
-  const oauth2Client = new googleApi.auth.OAuth2(
-    env.YOUTUBE_CLIENT_ID,
-    env.YOUTUBE_CLIENT_SECRET
+export function createYouTubeClient(env: YouTubeEnv = getYouTubeEnv()): youtube_v3.Youtube {
+  // Lazy load: googleapis is heavy, so the MCP server boots fast for non-YouTube tools.
+  const { google } = require("googleapis") as typeof import("googleapis");
+  const oauth2Client = new google.auth.OAuth2(
+    env[YT_KEYS.clientId],
+    env[YT_KEYS.clientSecret]
   );
   const creds: Record<string, string> = {};
-  creds[REFRESH_KEY] = String(env[REFRESH_ENV_KEY] ?? "");
+  creds[REFRESH_KEY] = String(env[YT_KEYS.refreshToken] ?? "");
   oauth2Client.setCredentials(creds);
-  return googleApi.youtube({ version: "v3", auth: oauth2Client });
+  return google.youtube({ version: "v3", auth: oauth2Client });
 }
 
 /** Turn googleapis errors into short, actionable messages. */
@@ -36,7 +34,7 @@ export function describeGoogleError(err: unknown): string {
   const hints: string[] = [];
   if (status === 401 || status === 400 || reason === "authError" || reason === "invalid_grant") {
     hints.push(
-      "Credentials may be expired or the OAuth client may not match. Re-issue YOUTUBE_REFRESH_TOKEN (docs/QUICKSTART.md)."
+      "Credentials may be expired or the OAuth client may not match. Re-issue YT_REFRESH_TOKEN (docs/QUICKSTART.md)."
     );
   }
   if (status === 403 && reason === "quotaExceeded") {

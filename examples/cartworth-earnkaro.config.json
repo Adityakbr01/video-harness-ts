@@ -1,0 +1,74 @@
+{
+  "$comment": "EXAMPLE PRESET ONLY — never imported by src/. Copy to project.config.json and edit for your channel.",
+  "channel": {
+    "name": "CartWorth",
+    "handle": "@cartworthdaily",
+    "niche": "Budget fashion, home and everyday finds for India",
+    "bioUrl": "https://cartworthdaily.github.io/links",
+    "bioCtaTemplate": "🔗 Full link in channel bio — look for #{{id}} ({{handle}})",
+    "disclosure": "Some links may be affiliate links. We may earn a small commission at no extra cost to you."
+  },
+  "defaults": {
+    "tags": ["shorts", "finds", "deals", "india"],
+    "language": "en",
+    "youtubeCategoryId": "22",
+    "privacyStatus": "public",
+    "includeAffiliateLinkInDescription": true
+  },
+  "categories": [
+    {
+      "id": "fashion",
+      "label": "Fashion & Everyday Accessories",
+      "weight": 30,
+      "stores": ["myntra", "flipkart"],
+      "querySuffix": "under 999"
+    },
+    {
+      "id": "footwear",
+      "label": "Footwear & Streetwear Finds",
+      "weight": 20,
+      "stores": ["ajio", "myntra"],
+      "querySuffix": "under 1499"
+    },
+    {
+      "id": "home",
+      "label": "Home Decor & Aesthetic Lighting",
+      "weight": 20,
+      "stores": ["flipkart", "amazon"],
+      "querySuffix": "aesthetic"
+    },
+    {
+      "id": "desk",
+      "label": "Desk Setup & Kitchen Organizers",
+      "weight": 15,
+      "stores": ["flipkart", "amazon"],
+      "querySuffix": "organizer"
+    },
+    {
+      "id": "gadgets",
+      "label": "Compact Everyday Gadgets",
+      "weight": 5,
+      "stores": ["flipkart", "amazon"],
+      "querySuffix": "gadget",
+      "avoidTerms": ["smartphone", "iphone", "phone"]
+    }
+  ],
+  "stores": {
+    "myntra": {
+      "label": "Myntra",
+      "urlTemplate": "https://www.myntra.com/{{slug}}?rawQuery={{query}}"
+    },
+    "flipkart": {
+      "label": "Flipkart",
+      "urlTemplate": "https://www.flipkart.com/search?q={{query}}"
+    },
+    "ajio": {
+      "label": "Ajio",
+      "urlTemplate": "https://www.ajio.com/search/?text={{query}}"
+    },
+    "amazon": {
+      "label": "Amazon",
+      "urlTemplate": "https://www.amazon.in/s?k={{query}}"
+    }
+  }
+}

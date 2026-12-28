@@ -8,7 +8,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "mcp": "node dist/mcp/server.js",
-    "doctor": "node dist/cli/doctor.js"
+    "doctor": "node dist/cli/doctor.js",
+    "verify:mcp": "node scripts/verify-mcp.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",
@@ -25,6 +26,7 @@
   },
   "files": [
     "dist",
+    "scripts",
     "hermes",
     "docs",
     "project.config.example.json",

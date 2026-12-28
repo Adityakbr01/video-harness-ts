@@ -64,7 +64,13 @@ export const DefaultsSchema = z.object({
 export const ProjectConfigSchema = z
   .object({
     channel: ChannelSchema,
-    defaults: DefaultsSchema.default({}),
+    defaults: DefaultsSchema.default({
+      tags: [],
+      language: "en",
+      youtubeCategoryId: "22",
+      privacyStatus: "public",
+      includeAffiliateLinkInDescription: true,
+    }),
     categories: z.array(CategorySchema).min(1, "at least one category is required"),
     stores: z.record(z.string().regex(ID_PATTERN), StoreSchema),
   })
@@ -138,7 +144,7 @@ export function loadProjectConfig(): ProjectConfig {
   } catch (err) {
     throw new ConfigError(
       `Could not parse ${filePath} as JSON: ${(err as Error).message}\n` +
-        `Fix the JSON syntax (a linter or "node -e 'JSON.parse(require(\"fs\").readFileSync(process.argv[1]))'" helps).`
+        `Fix the JSON syntax and run "npm run doctor" to verify.`
     );
   }
   return parseProjectConfig(raw, path.basename(filePath));
