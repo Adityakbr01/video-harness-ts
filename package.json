@@ -1,0 +1,34 @@
+{
+  "name": "open-video-harness",
+  "version": "1.0.0",
+  "description": "Generic, open-source short-form affiliate video automation kit. Deterministic I/O layer for Hermes Agent (YouTube Shorts upload, stats sync, bio-link page sync).",
+  "license": "MIT",
+  "main": "dist/mcp/server.js",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "mcp": "node dist/mcp/server.js",
+    "doctor": "node dist/cli/doctor.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "dotenv": "^16.4.7",
+    "googleapis": "^144.0.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "files": [
+    "dist",
+    "hermes",
+    "docs",
+    "project.config.example.json",
+    ".env.example",
+    "setup.sh"
+  ]
+}

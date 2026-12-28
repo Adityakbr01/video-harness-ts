@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+*.bak
+*.bak*
+*.mp4
+*.mkv
+*.mov
+*.log
+tmp/
+.DS_Store
+data/*.tmp
