@@ -60,6 +60,7 @@ stateDiagram-v2
 ## Low-RAM Design
 
 - Compiled ahead-of-time with `tsc` to `dist/` (no `ts-node`/`tsx` in production).
+- Minimal local `YouTubeClient` interface in `src/modules/youtube/client.ts` avoids parsing `googleapis`'s 200+ MB `.d.ts` graph during `tsc` (prevents OOM on 950 MB–1 GB RAM VPS hosts and natively types `containsSyntheticMedia`).
 - `googleapis` is lazy-loaded only inside YouTube tools so non-YouTube calls boot fast.
 - Video uploads and SHA-256 fingerprinting use Node streams (constant RAM).
 - Storage uses local JSON + `fsync` + atomic rename + exclusive lockfile (zero DB daemon).

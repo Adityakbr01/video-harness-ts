@@ -8,8 +8,8 @@ scheduling, Telegram and memory.
 ## 0. Requirements
 
 - Node.js 22+ (**Node.js 24 LTS** recommended; Node 20 reached EOL Apr 2026)
-- Git, `jq`, and `ffmpeg`/`ffprobe` (for local media validation/rendering)
-- A Hermes Agent install (`hermes --version`)
+- Git, `curl`, `jq`, `tar`, and `ffmpeg`/`ffprobe` (`setup.sh` installs missing deps on both Ubuntu `apt` and Oracle Linux `dnf`; Hermes v1.1+ also bundles `ffmpeg`)
+- Official Hermes Agent (`./setup.sh --with-hermes` installs it automatically if missing)
 - A Google Cloud project with YouTube Data API v3 enabled (for uploads)
 - Optional: a git repo for your static bio-link page (GitHub Pages etc.)
 
@@ -144,3 +144,14 @@ Uploads require `YT_*`; bio push requires `BIO_REPO_DIR`.
 - **`git push failed`** — check the bio repo's remote auth (`git -C "$BIO_REPO_DIR" push`).
 - **No tools in Hermes** — run `/reload-mcp`; verify `mcp_servers:` is top-level
   in `~/.hermes/config.yaml`.
+- **Dashboard unreachable on VPS IP** — verify `sudo systemctl status hermes-dashboard`,
+  check OS firewall (`firewall-cmd --list-ports` or `ufw status`), and allow Ingress
+  TCP `9119` in your Oracle Cloud VCN Security List (or use SSH tunnel
+  `ssh -L 9119:127.0.0.1:9119 <user>@<VPS_IP>`).
+- **Dashboard login / auth error on `0.0.0.0`** — Hermes blocks unauthenticated
+  public binds (`--insecure` is a deprecated no-op). Set credentials with
+  `hermes dashboard password` (or re-run `./setup.sh --start-dashboard`).
+- **`hermes webapp` fails with missing `dist-webapp`** — use the prebuilt
+  `hermes dashboard --skip-build` bundle on low-RAM VPS hosts (`setup.sh` does this automatically).
+- **Windows CRLF errors in `setup.sh`** — repo includes `.gitattributes` enforcing
+  LF on `*.sh`; if copied manually, run `sed -i 's/\r$//' setup.sh`.

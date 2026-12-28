@@ -46,39 +46,40 @@ flowchart LR
 
 ## 1-Command Setup & Official Hermes Web Dashboard
 
-Works on **Ubuntu 22.04/24.04 (`apt`)** and **Oracle Linux (`dnf`)** — installs
-`git`, `curl`, `jq`, **Node.js 24 LTS** (Node 20 is EOL Apr 2026), and `ffmpeg` (on apt).
+Works on **Ubuntu 22.04/24.04 (`apt`)** and **Oracle Linux 9.x / RHEL (`dnf`)** —
+including **1 GB RAM micro VPS** hosts (no `tsc` OOM, no duplicate GUI server).
 
 ```bash
 git clone <your-fork-url> ~/open-video-harness && cd ~/open-video-harness && chmod +x setup.sh && ./setup.sh --with-hermes --start-dashboard
 ```
 
-Already cloned? Update and re-run safely (idempotent — preserves `.env` and `project.config.json`):
+Already cloned? Update and re-run safely (idempotent — preserves `.env`, `project.config.json`, and existing dashboard password):
 
 ```bash
 cd ~/open-video-harness && git pull && chmod +x setup.sh && ./setup.sh --with-hermes --start-dashboard
 ```
 
-`./setup.sh` runs everything end-to-end in one command:
-1. Installs missing system deps (`git`, `curl`, `jq`, Node 24 LTS; `ffmpeg`/`ffprobe` on apt).
-2. Runs `npm ci`, typecheck, `tsc` build, `npm test`, and MCP stdio smoke test.
-3. Detects/installs official **Hermes Agent** (`--with-hermes`).
-4. Runs the interactive wizard (`npm run setup`) to configure `project.config.json`, masked API keys in `.env` (`chmod 600`), sync all keys into `~/.hermes/.env`, and configure Basic Auth for **Hermes's built-in Web Dashboard**.
+`./setup.sh --with-hermes --start-dashboard` runs everything end-to-end:
+1. Installs missing system deps (`git`, `curl`, `jq`, `tar`, **Node.js 24 LTS**; `openssl` on dnf, `ffmpeg` on apt; Hermes v1.1+ bundles `ffmpeg`).
+2. Runs `npm ci`, typecheck, `tsc` build (lightweight `YouTubeClient` keeps `tsc` under ~150 MB RAM), `npm test`, and MCP stdio smoke test.
+3. Installs official **Hermes Agent** if missing (`--with-hermes`).
+4. Runs the interactive wizard (`npm run setup`) for `project.config.json`, masked API keys in `.env` (`chmod 600`), and syncs all allowed keys into `~/.hermes/.env` so they are editable in the **Keys/Env** GUI tab.
 5. Backs up `~/.hermes/config.yaml`, merges `mcp_servers.open_video_harness`, links the `shorts-affiliate` skill, and runs `hermes mcp test open_video_harness`.
-6. Starts Hermes's **official built-in Web Dashboard** (`hermes dashboard`, port `9119`) — zero duplicate GUI server!
+6. Configures Basic Auth (using `hermes dashboard password --password-stdin` or `~/.hermes/.env`), stops any conflicting loopback dashboard, opens `9119/tcp` in `firewalld` / `ufw`, installs **`hermes-dashboard.service`** (auto-starts on reboot, auto-restarts on crash), waits until ready, and verifies `/api/env` returns `401` unauthenticated.
 
-### Opening the Web GUI Safely
+### Opening the Web GUI
 
-- **Recommended (SSH tunnel — no open port required):**
+- **Direct VPS IP (enabled by `--start-dashboard`):**
+  1. In **Oracle Cloud Console** (or AWS/GCP firewall), add an Ingress Rule for **`TCP 9119`** (best: restrict Source CIDR to your home IP `/32`).
+  2. Open **`http://<YOUR_VPS_IP>:9119`** and sign in with the generated username/password (change it after first login via `hermes dashboard password` or the GUI).
+  3. Manage service: `sudo systemctl status|restart|stop hermes-dashboard`
+- **Private SSH Tunnel (no open cloud port needed):**
   ```bash
   ssh -L 9119:127.0.0.1:9119 <user>@<YOUR_VPS_IP>
   ```
-  Then open `http://127.0.0.1:9119` → **Keys/Env** tab to add, edit, reveal, or delete all synced keys.
-- **Direct VPS IP (auth required):** Hermes blocks unauthenticated `0.0.0.0` binds.
-  Configure Basic Auth during setup (or run `hermes dashboard register` for Nous Portal OAuth),
-  allow TCP port `9119` in your cloud Security List and firewall (Oracle Linux:
-  `sudo firewall-cmd --add-port=9119/tcp --permanent && sudo firewall-cmd --reload`),
-  then open `http://<YOUR_VPS_IP>:9119`.
+  Then open **`http://127.0.0.1:9119`** → **Keys/Env** tab.
+
+> **Hermes v1.1+ note:** `hermes dashboard` is marked deprecated in favor of `hermes webapp` (port `9120`), which requires building `apps/desktop/dist-webapp`. On low-RAM VPS hosts, `setup.sh` automatically uses the prebuilt `hermes dashboard --skip-build` bundle (`hermes_cli/web_dist`) for instant startup and minimal memory usage. For long-term public exposure, put **Caddy/Nginx with HTTPS** in front of `127.0.0.1:9119`.
 
 ### Post-Setup Hermes Steps
 

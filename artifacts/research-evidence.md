@@ -4,7 +4,13 @@
 
 ## 1. Hermes Agent (Nous Research)
 
-- **Local installed version verified:** `Hermes Agent v0.20.0 (2026.8.3)` (Python 3.11.15).
+- **Live VPS verified version (Oracle Linux 9.7, 950 MiB RAM):** `Hermes Agent v1.1.2 (2026.9.24)` (Python `3.14.9`, `uv 0.13.5`, bundled `ffmpeg`, `libatomic` auto-installed).
+- **Dashboard & Webapp (verified on v1.1.2):**
+  - `hermes dashboard` is prebuilt (`hermes_cli/web_dist`, port `9119`) and supports `--skip-build` + `hermes dashboard password --username <user> --password-stdin` (scrypt hash in `config.yaml`).
+  - `hermes dashboard` prints a deprecation notice in favor of `hermes webapp` (port `9120`), which requires building `apps/desktop/dist-webapp`.
+  - Unauthenticated `0.0.0.0` binds are blocked (`--insecure` is a no-op); `/api/env` returns `401` when locked.
+  - Built-in env API routes (`GET/PUT/DELETE /api/env`, `POST /api/env/reveal`) surface all custom keys in `~/.hermes/.env` (`custom: true`).
+- **Local dev installed version verified:** `Hermes Agent v0.20.0 (2026.8.3)` (Python 3.11.15).
 - **MCP registration CLI (verified via `hermes mcp add --help`):**
   - `hermes mcp add <name> --command node --env KEY=VALUE --args <path>` (`--args` must be the last option).
   - `hermes mcp test <name>` verifies connection and tool discovery.
