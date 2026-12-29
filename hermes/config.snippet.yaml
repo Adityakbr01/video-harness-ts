@@ -15,6 +15,11 @@ mcp_servers:
 approvals:
   mode: smart
 
+# Keep right-swipe quote-reply threading enabled on Telegram:
+platforms:
+  telegram:
+    reply_to_mode: "first"
+
 # Optional cross-provider fallback chain (managed by Hermes, never by TypeScript).
 # Prefer configuring interactively via `hermes fallback add` and pooling multiple
 # keys per provider via `hermes auth add <provider>`.

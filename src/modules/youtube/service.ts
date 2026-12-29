@@ -113,6 +113,23 @@ export async function uploadShort(
     );
   }
 
+  const code = record?.id ?? (sanitizeText(input.bioCode ?? "") || "BIO");
+  const rawTitle = sanitizeText(input.title ?? record?.productName ?? "");
+  if (!rawTitle) {
+    const ideaIds = videos
+      .filter((v) => !v.youtubeId && v.status === "idea")
+      .slice(-3)
+      .map((v) => `${v.id} (${v.productName})`);
+    const hint = ideaIds.length
+      ? ` Available idea records: ${ideaIds.join(", ")}.`
+      : ` No un-uploaded idea records exist yet; pass "title" directly or call record_idea first.`;
+    throw new HarnessError(
+      "CONFIG_INVALID",
+      `A non-empty title is required (or pass a recordId whose productName can be used).${hint} ` +
+        `Retry with e.g. {"filePath": "${input.filePath}", "title": "Your Short Title #Shorts"}.`
+    );
+  }
+
   const media = await validateMediaFile(input.filePath, config, {
     existingVideos: videos,
     enforceAllowedDirs: deps.enforceAllowedDirs,
@@ -125,14 +142,6 @@ export async function uploadShort(
     );
   }
 
-  const code = record?.id ?? (sanitizeText(input.bioCode ?? "") || "BIO");
-  const rawTitle = sanitizeText(input.title ?? record?.productName ?? "");
-  if (!rawTitle) {
-    throw new HarnessError(
-      "CONFIG_INVALID",
-      "A non-empty title is required (or pass a recordId whose productName can be used)."
-    );
-  }
   const title = buildVideoTitle(rawTitle);
   const store = record ? config.stores[record.storeId] : undefined;
   const link = normalizeAffiliateLink(

@@ -264,13 +264,21 @@ export function createServer(): McpServer {
     server,
     "upload_short",
     "Upload a YouTube Short",
-    "Validate media, persist upload_in_progress intent, upload to YouTube Shorts with bio-code CTA " +
-      "and disclosure, and update the record. Enforces policy.requireExplicitPublicApproval before " +
-      "public uploads (requires confirmPublicUpload=true). Never blindly retries upload_outcome_unknown.",
+    "REQUIRED: filePath AND (recordId OR title). Validate media, persist upload_in_progress intent, " +
+      "upload to YouTube Shorts with bio-code CTA and disclosure, and update the record. " +
+      "Enforces policy.requireExplicitPublicApproval before public uploads (requires confirmPublicUpload=true). " +
+      "Never blindly retries upload_outcome_unknown.",
     {
       filePath: z.string().min(1).describe("Absolute path to the rendered video file"),
-      recordId: z.string().optional().describe("Record id (e.g. V12) from record_idea"),
-      title: z.string().max(200).optional().describe("Optional title override"),
+      recordId: z
+        .string()
+        .optional()
+        .describe("Record id (e.g. V4) from record_idea. Provide recordId or title."),
+      title: z
+        .string()
+        .max(200)
+        .optional()
+        .describe("Video title (required if recordId is omitted or has no productName)."),
       description: z.string().max(4000).optional().describe("Optional description body"),
       tags: z.array(z.string()).optional().describe("Extra tags/hashtags"),
       privacyStatus: z.enum(["public", "unlisted", "private"]).optional().describe("Privacy status"),

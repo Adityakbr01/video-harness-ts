@@ -73,12 +73,29 @@ Reply warmly in plain, friendly language (no jargon) with these grouped options:
    `policy.requireExplicitPublicApproval` is enabled, `upload_short` returns
    `APPROVAL_REQUIRED`. Ask the user for explicit approval before passing
    `confirmPublicUpload: true`.
-5. Call `upload_short`. Remember: **links in YouTube Shorts descriptions and
-   comments are NOT clickable** — the tool automatically inserts the configured
-   short-code bio CTA and affiliate disclosure.
+5. Call `upload_short` with **both** `filePath` **and** (`recordId` or `title`). Example:
+   ```json
+   {
+     "filePath": "/home/opc/.hermes/cache/videos/clip.mp4",
+     "recordId": "V4",
+     "title": "Product Name #Shorts",
+     "description": "Short hook + bio CTA",
+     "affiliateLink": "https://example.com/product",
+     "privacyStatus": "private"
+   }
+   ```
+   Remember: **links in YouTube Shorts descriptions and comments are NOT clickable** — never promise clickable Shorts links! The tool automatically inserts the configured short-code bio CTA and affiliate disclosure.
 6. Call `sync_bio_page` with the same `recordId` (use `dryRun: true` first when
    testing). Verify `pushed: true`. If it returns `BIO_SYNC_PENDING`, report the
    local commit SHA and remote error clearly.
+
+## Hard Rules (Accuracy & No Loops)
+
+- **Never invent record IDs:** Always call `record_idea` *before* writing `Idea [Vx]` to the user, and use the exact `id` returned.
+- **Never repeat a failed tool call unchanged:** If a tool returns an error, fix the missing argument once or **stop immediately and quote the exact `errorCode` and `message` to the user**.
+- **Never claim an upload is "queued", "in progress", or "forced"** unless `upload_short` actually returned a `youtubeId`.
+- **Never promise clickable links in Shorts descriptions/comments** (Aug 2023 YouTube policy — use the `#{{id}}` bio-link code CTA).
+- **Never invent slash commands** (like `/audit` or `/env`). For existing YouTube videos, call `list_channel_videos` with `importMissing: true`.
 
 ## Stats & Recovery (equivalent to legacy `/yt` and `/sync`)
 
@@ -115,5 +132,6 @@ Reply warmly in plain, friendly language (no jargon) with these grouped options:
 
 ## Creating New Tools Safely
 
-- When the user asks for a **new workflow, prompt, or research tool**: draft a native **Hermes Skill** (`SKILL.md` under `~/.hermes/skills/<name>/`).
-- When the user asks for a **new deterministic API or data tool**: never `eval()` unreviewed code or touch `.env` / security policies. Present a clear spec (input schema, output schema, API endpoint, safety rules) so the operator can add it under `src/mcp/server.ts`, run `npm run build && npm test`, and hot-reload with `/reload-mcp`.
+- When the user asks for a **new workflow, prompt style, format, or research routine**: use Hermes's native `skill_manage` tool (or draft a `SKILL.md` under `~/.hermes/skills/<name>/`) so it persists cleanly across chats without throwing errors.
+- When the user replies (right-swipes) to a previous message — their own message, an idea, an MP4, or a cron report — always anchor your answer and tool calls to the **quoted message's exact context** (product, `recordId`, link, or file path), calling `get_video` if a short code is mentioned.
+- When the user asks for a **new deterministic API or data tool**: never `eval()` unreviewed code or touch `.env` / security policies. Present a clear spec (input schema, output schema, API endpoint, safety rules) so the operator can add it under `src/mcp/server.ts`, run `npm run build && npm test`, and hot-reload with `/reload mcp`.
